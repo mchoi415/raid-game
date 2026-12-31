@@ -152,8 +152,11 @@ body.fuwamoco{--bg:#2b2547;--deep:#1a1530;--ink:#fbf8ff;--soft:#cfc6e8;--brass:#
 
 #dance{position:fixed;z-index:5;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px 20px;overflow-y:auto}#dance[hidden]{display:none}#dance header{display:flex;gap:12px;align-items:center;width:min(100%,760px)}#dance h1{font-size:26px;margin-right:auto}#dance p{margin:0;color:var(--soft);max-width:760px;text-align:center}#dance button:disabled{opacity:.4;cursor:default}
 #dnparts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}#dnparts button{border:2px solid var(--c)}#dnparts button[aria-pressed=true]{background:var(--c);color:#0a1238}#dnparts small{display:block}#dance canvas{height:min(838px,calc(100vh - 275px));min-height:360px;touch-action:none;flex:none}#dntime{font-variant-numeric:tabular-nums;min-width:46px}
+.file{position:relative}.file input{left:0;top:0}#menu{position:relative}
 
 #lobby{display:none}
+
+#lobby,.file{position:relative}#lobby .file input{left:0;top:0;width:100%;height:100%;min-height:0;padding:0;pointer-events:none}
 .menu #lobby{grid-area:menu;display:grid;gap:14px;align-content:start;grid-auto-rows:max-content;overflow-y:auto;padding:28px 12px 28px 32px}
 #code{font:700 44px/1 Barlow,sans-serif;letter-spacing:.12em;color:var(--brass);-webkit-user-select:text;user-select:text}
 #lobby input,#lobby select{font:inherit;font-size:20px;color:inherit;background:var(--deep);border:1px solid var(--line);border-radius:6px;min-height:48px;padding:6px 12px}
@@ -355,16 +358,17 @@ const HINT = {
   'Stream': 'The water follows someone, then locks. Line it up with a sapling, then sidestep.',
   'Watering Can': 'Stand together in the circle to share it. On a sapling, it counts as two waterings.',
   'Downpour': 'Spread out, each by a different sapling. Every circle waters what is under it.',
+  'Falling Leaves': 'Hide from the rain under a big leaf and move with it: left, left, right, right.',
   'Lily Pads': 'The floor is under water. Stay on the lily pads and hop to the next one as it pops up.',
   'Swaying River': 'The river swings from side to side with the song. Stay on dry ground and sway with it.',
   'Follow the Wind': 'Stay inside a ring of wind. It swings out when she sings high and comes in when she sings low.',
-  'Dancing Petals': 'Each pair of flowers lands one bar after it opens, in the same rhythm. Move to where the first ones just landed.',
+  'Dancing Petals': 'Each pair of flowers lands one bar after it opens, in the same rhythm. Move to where the first ones just landed, or stay right next to her.',
   'Turning Roots': 'The roots turn with the arrows. Stay between them and walk along.',
   'Roots': 'Roots burst out in lines, then in the gaps. This one is not water.',
   'Thorns': 'They follow someone, then lock. Keep them off the trees: a tree they hit goes down a level.',
   'Stream and Thorns': 'Blue helps a tree, so line it up with one. Dark red hurts trees, so aim it between them.',
-  'Whispered Flood': 'Only one season\'s trees will hold, and she tells one of you which. Follow their call.',
-  'Flood': 'Hide behind a grown tree, with the tree between you and the water.', 'Time to Sleep': 'Out of time. Finish it now.',
+  'Whispered Flood': 'Only one season\'s trees will hold, and she tells one of you which. Follow their call. Tank and Melee can hit her from behind any grown tree.',
+  'Flood': 'Hide behind a grown tree, with the tree between you and the water. Tank and Melee can hit her from there.', 'Time to Sleep': 'Out of time. Finish it now.',
   'The edge': 'You were knocked off. Start next to the boss, or use No Knockback.',
   "Kronii's swords": 'The boss hits whoever has the most aggro. That should be the tank.'
 };
@@ -378,6 +382,8 @@ const riverAt = (q, t) => {
 };
 const inRiver = (w, x, y, m = 0) => { const v = x * w[0] + y * w[1], u = y * w[0] - x * w[1], c = (((v - w[2] - 24 * Math.sin(u * 0.017 + w[3])) % 220) + 330) % 220 - 110; return Math.abs(c) > 52 - m; };
 const SYNC = [2, 5, 10, 13], FILL = [2, 5, 9, 11, 12, 13];
+const LEAVES = [0, 1, 2, 3, 4, 5].flatMap(n => (n === 2 ? [2, 5, 9, 12] : SYNC).map(v => n * 4 + v / 4 - 0.5)), LEAF_STEP = 80, leafTo = k => LEAF_STEP * [0, -1, 0, 1][((k % 4) + 4) % 4];
+const leafAt = (q, t) => { let k = q.at.findIndex(u => u > t); if (k < 0) return leafTo(q.at.length - 1); const gap = k ? q.at[k] - q.at[k - 1] : 1, f = Math.max(0, Math.min(1, 1 - (q.at[k] - t) / Math.min(0.42, gap))), A = leafTo(k - 1); return A + (leafTo(k) - A) * f * f * (3 - 2 * f); };
 const syncOf = bar => (((bar % 8) + 8) % 8 === 5 ? FILL : SYNC), syncTo = (bar, k) => (syncOf(bar)[k] === 11 ? 0.2 : k % 2 ? 1 : -1);
 const bellAt = b => {
   const n = Math.floor(b), u = (b - n) * 16, all = [n - 1, n, n + 1].flatMap(q => syncOf(q).map((v, k) => [v + (q - n) * 16, syncTo(q, k), v === 11 ? 0.45 : 1])), k = all.findLastIndex(q => q[0] <= u), [from, A, w] = all[k], [to, B] = all[k + 1];
@@ -482,8 +488,8 @@ const LEVELS = [
       [85, 'gears', { now: 1, w: 4, at: [0, 3] }], [87.25, 'mask', { w: 7, tilt: 1, shut: 1, spin: 7, turn: 24 }], [89.5, 'chime', { w: 8 }],
       [90.75, 'fate'], [93, 'gears', { now: 1, w: 4, at: [0, 3] }], [93, 'midnight']], BALL, 0.09) }
 ];
-LEVELS.push({ id: 'fauna', plants: 1, quote: 'Rest well, little sapling.', name: 'Ceres Fauna', title: 'Ceres Fauna, Keeper of Nature', sub: 'Water the saplings, then hide behind them', hp: 0.9, hold: [1.11 + 70 * 4 * BOSSA, 0.1], mode: 'relentless', blows: "Fauna's branches", world: ['rain', 'petals', 'pads', 'wind', 'river', 'stream', 'thorns', 'roots', 'scatter', 'gather'],
-  label: { chime: "Nature's Fury", buster: 'Kirin Horns', rain: 'Spring Rain', petals: 'Dancing Petals', pads: 'Lily Pads', wind: 'Follow the Wind', dance: 'Stolen Weapons', river: 'Swaying River', stream: 'Stream', gather: 'Watering Can', scatter: 'Downpour', roots: 'Roots', turning: 'Turning Roots', flood: 'Flood', gale: 'Season Gale', thorns: 'Thorns', slices: 'Season Slices', midnight: 'Time to Sleep' },
+LEVELS.push({ id: 'fauna', plants: 1, quote: 'Rest well, little sapling.', name: 'Ceres Fauna', title: 'Ceres Fauna, Keeper of Nature', sub: 'Water the saplings, then hide behind them', hp: 0.9, hold: [1.11 + 70 * 4 * BOSSA, 0.1], mode: 'relentless', blows: "Fauna's branches", world: ['rain', 'petals', 'pads', 'leaves', 'wind', 'river', 'stream', 'thorns', 'roots', 'scatter', 'gather'],
+  label: { chime: "Nature's Fury", buster: 'Kirin Horns', rain: 'Spring Rain', petals: 'Dancing Petals', pads: 'Lily Pads', leaves: 'Falling Leaves', wind: 'Follow the Wind', dance: 'Stolen Weapons', river: 'Swaying River', stream: 'Stream', gather: 'Watering Can', scatter: 'Downpour', roots: 'Roots', turning: 'Turning Roots', flood: 'Flood', gale: 'Season Gale', thorns: 'Thorns', slices: 'Season Slices', midnight: 'Time to Sleep' },
   beat: BOSSA, off: 1.11, song: { name: 'Let Me Stay Here', by: 'Ceres Fauna', url: 'https://open.spotify.com/search/Let%20Me%20Stay%20Here%20Ceres%20Fauna',
     marks: [[10.96, 'The guitar comes in'], [20.85, 'She starts singing'], [50.5, 'Soap bubbles'], [60.44, 'It goes quiet, and the water rises'], [65.39, 'First chorus'], [74.7, 'The flying whale'], [85.18, 'She stops, the forest wakes up'], [104.98, 'Second verse, round and round'], [124.77, 'Second chorus'], [148.8, 'Golden sunlight'], [156.1, 'She closes her eyes'], [164.36, 'Her voice ends, night falls'], [184.15, 'The gentle ending']] },
   dream: [[7.9, 10.2, 'rainbow'], [17.3, 18.6, 'wind'], [19.8, 23.2, 'bubbles'], [29.6, 33.8, 'whale'], [41.9, 46.1, 'ring']],
@@ -499,7 +505,7 @@ LEVELS.push({ id: 'fauna', plants: 1, quote: 'Rest well, little sapling.', name:
     [38.0625, 'rain', { w: 4, turns: 1, pw: 0.6, at: SWAY, up: [4, 4, 4, 4, 4, 4, 7] }],   [39.5625, 'pads', { w: 2 }],   [40, 'gather', { w: 8 }],
     [41.8125, 'roots', { spin: 1, at: [0, 1.75, 4, 5.75] }],   [43, 'buster'],   [44.75, 'gather', { w: 5 }],   [46, 'thorns', { n: 1 }],   [46.0625, 'rain', { w: 4, turns: 1, pw: 0.6, at: SWAY, up: [4, 2, 2, 4, 4, 2, 9] }],
     [47.5, 'flood', { k: 'side', whisper: 1 }],
-    [50.25, 'dance', { w: 3 }],
+    [50.375, 'leaves', { w: 3 }],   [55, 'chime', { quiet: 1, pw: 0.3, at: [0, 1, 2, 3] }],
     [58.5, 'front', { w: 8 }],   [60.5, 'scatter', { w: 4 }],   [61.6875, 'petals', { at: SUNG }],
     [63, 'chime', { quiet: 1, pw: 0.3, at: [0, 1, 2, 3] }],   [63.5, 'flood', { k: 'both', whisper: 1 }],   [66, 'phase', { text: 'Night falls' }],
     [67.5625, 'pads', { w: 2 }],   [68, 'buster'],   [70.0625, 'rain', { w: 4, turns: 1, pw: 0.6, at: SWAY, up: [4, 4, 4, 4, 4, 4, 7] }],   [71.5625, 'pads', { w: 2 }],   [72, 'gather', { w: 8 }],   [73.75, 'stream', { n: 1, mix: 1 }],
@@ -647,7 +653,8 @@ function stepAggro(S) {
   if (B.tgt !== was) { for (const z of S.aoes) if (z.shape === 'buster' && z.on === was && !cur.dead) z.on = B.tgt; if (!S.solo && S.t > 0.5) S.ev.push({ e: 'aggro', i: B.tgt, was }); }
 }
 const nearAdd = (S, p) => S.adds.reduce((a, b) => (!a || Math.hypot(b.x - p.x, b.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? b : a), null);
-const reach = (S, p) => { if (S.dogs) { const d = nearDog(S, p); return d ? Math.hypot(d.x - p.x, d.y - p.y) + DOG_REACH : 999; } const q = nearAdd(S, p); return q ? Math.hypot(q.x - p.x, q.y - p.y) + 45 : Math.hypot(p.x, p.y); };
+const sheltered = (S, p) => !!S.plants && S.aoes.some(z => z.shape === 'flood' && S.t < z.t1 && S.plants.some(t => t.g >= t.need && behind(z, t, p.x, p.y)));
+const reach = (S, p) => { if (sheltered(S, p)) return Math.min(MELEE - 5, Math.hypot(p.x, p.y)); if (S.dogs) { const d = nearDog(S, p); return d ? Math.hypot(d.x - p.x, d.y - p.y) + DOG_REACH : 999; } const q = nearAdd(S, p); return q ? Math.hypot(q.x - p.x, q.y - p.y) + 45 : Math.hypot(p.x, p.y); };
 function hitAdds(S, p, a, amt) {
   const t = nearAdd(S, p); if (!t) return; const c = a.aoe && !a.cast ? p : t;
   for (const q of [...S.adds]) {
@@ -680,6 +687,7 @@ const locked = S => S.stun > S.t || !!S.stop || (!!own(S) && S.t > (own(S).track
 const swinging = S => { const B = S.boss, p = S.ps[B.tgt]; return S.t > 1 && !S.over && !own(S) && !S.stop && !S.adds.length && !(S.stun > S.t) && B.auto < SWING && p && !p.dead ? Math.min(1, 1 - B.auto / SWING) : null; };
 const SWING = 0.45;
 const DANCE = [[[0.0,0,0],[1.0,56,-49],[2.0,0,-35],[3.0,56,0],[4.0,0,14],[5.0,56,-35],[6.0,0,-21],[7.0,56,14],[8.0,0,28],[8.5,28,69],[9.25,-22,69],[10.25,28,24],[10.75,53,-21,0],[11.25,78,-66],[13.0,56,-56],[14.0,0,-7],[15.0,56,-56],[16.0,0,0],[17.0,56,-49],[18.0,0,-35],[19.0,56,0],[20.0,0,14],[21.0,56,-35],[22.0,0,14],[23.0,56,-35],[24.0,112,-35],[25.0,168,-70],[26.0,112,-35],[27.0,134,-83],[27.5,156,-131],[28.0,178,-179]],[[0.0,0,0],[0.25,5,8],[0.65,15,31],[1.4,36,32],[2.65,45,32],[2.75,46,40],[2.9,48,69],[3.0,49,77],[3.2,50,76],[3.5,52,65],[3.75,53,64],[4.0,57,55],[4.5,65,55],[4.6,67,60],[4.85,71,102],[4.95,72,107],[6.4,90,109],[6.5,91,105],[6.55,92,98],[6.6,93,84],[6.7,95,46],[6.75,95,33],[6.85,97,25],[7.1,100,35],[7.4,102,36],[7.7,101,54],[7.9,97,53],[8.65,96,53],[8.8,88,53],[9.05,59,53],[9.2,47,53],[9.65,47,53],[9.8,55,45],[10.15,93,11],[10.35,99,3],[10.65,119,-33],[10.85,124,-42],[11.15,144,-78],[11.25,147,-82],[11.45,147,-82],[11.5,142,-78],[11.75,74,-13],[11.9,40,26],[12.05,9,56],[12.2,16,53],[12.45,31,66],[12.5,37,65],[12.55,40,58],[12.6,43,43],[12.7,49,2],[12.75,53,-13],[12.85,58,-23],[13.2,77,-23],[13.65,91,-23],[14.05,93,-23],[14.5,88,-23],[14.8,81,3],[15.1,70,17],[15.4,59,13],[15.65,51,0],[15.95,29,-1],[16.0,29,-1],[16.25,11,12],[16.3,11,13],[16.5,-8,11],[16.8,-21,29],[17.05,-26,32],[17.2,-27,28],[17.4,-23,17],[17.7,-9,14],[17.75,-9,10],[17.9,-1,-18],[17.95,-1,-24],[18.3,15,-33],[18.8,34,-31],[19.05,40,-15],[19.25,47,-12],[19.9,58,-12],[20.2,63,-23],[20.65,74,-23],[20.75,75,-17],[20.9,78,9],[21.0,78,21],[21.3,77,27],[21.7,62,61],[21.9,48,73],[22.1,34,68],[22.2,29,71],[22.5,17,89],[22.6,15,90],[22.8,15,84],[23.05,16,60],[23.3,9,54],[23.55,4,23],[23.75,-2,19],[23.85,-5,7],[23.95,-8,-13],[24.05,-14,-26],[24.2,-15,-44],[25.0,10,-44],[25.2,17,-65],[25.45,24,-65],[26.0,61,-65],[26.05,67,-69],[26.2,74,-86],[26.25,80,-86],[26.5,94,-86],[26.7,97,-107],[26.8,98,-105],[26.85,103,-115],[26.95,116,-145],[27.0,119,-152],[27.15,124,-162],[27.4,139,-194],[27.6,144,-204],[27.9,161,-242],[28.0,163,-248]],[[0.0,0,0],[0.25,16,0],[0.5,0,0],[0.75,76,0,0],[1.0,60,0,0],[1.25,76,0],[1.5,60,0],[1.75,76,60,0],[2.0,60,60,0],[2.25,76,60],[2.5,60,60],[2.75,16,60,0],[3.0,0,60,0],[3.25,16,60],[3.5,0,60],[3.75,16,0,0],[4.0,0,0,0],[4.25,16,0],[4.5,0,0],[4.75,76,0,0],[5.0,60,0,0],[5.25,76,0],[5.5,60,0],[5.75,76,60,0],[6.0,60,60,0],[6.25,76,60],[6.5,60,60],[6.75,16,60,0],[7.0,0,60,0],[7.25,16,60],[7.5,0,60],[7.75,16,0,0],[8.0,0,0,0],[8.25,16,0],[8.5,38,120,0],[9.25,-12,120,0],[10.25,38,75],[10.75,63,30,0],[11.25,88,-15],[12.0,0,0,0],[12.25,16,0],[12.5,0,0],[12.75,76,0,0],[13.0,60,0,0],[13.25,76,0],[13.5,60,0],[13.75,76,60,0],[14.0,60,60,0],[14.25,76,60],[14.5,60,60],[14.75,16,60,0],[15.0,0,60,0],[15.25,16,60],[15.5,0,60],[15.75,16,0,0],[16.0,0,0,0],[16.25,16,0],[16.5,0,0],[16.75,76,0,0],[17.0,60,0,0],[17.25,76,0],[17.5,60,0],[17.75,76,60,0],[18.0,60,60,0],[18.25,76,60],[18.5,60,60],[18.75,16,60,0],[19.0,0,60,0],[19.25,16,60],[19.5,0,60],[19.75,16,0,0],[20.0,0,0,0],[20.25,16,0],[20.5,0,0],[20.75,76,0,0],[21.0,60,0,0],[21.25,76,0],[21.5,60,0],[21.75,76,60,0],[22.0,60,60,0],[22.25,76,60],[22.5,60,60],[22.75,16,60,0],[23.0,0,60,0],[23.25,16,60],[23.5,0,60],[23.75,16,0,0],[24.25,16,0],[24.5,0,0],[24.75,76,0],[25.0,60,0],[25.25,76,0],[25.5,60,0],[25.75,76,60],[26.0,60,60],[26.25,76,60],[26.5,60,60],[27.0,82,12],[27.5,104,-36],[28.0,126,-84]],[[0.5,0,0],[1.25,-50,0],[2.5,0,-45],[3.25,50,-45],[4.5,0,0],[5.25,-80,0],[6.5,0,-30],[7.25,50,-30],[8.5,0,45],[9.25,-50,45],[10.25,0,0],[10.75,25,-45,0],[11.25,50,-90],[12.5,0,-45],[13.25,-50,-45],[14.5,0,-45],[15.25,50,-45],[16.5,0,0],[17.25,-50,0],[18.5,0,-45],[19.25,50,-45],[20.5,0,0],[21.25,-50,0],[22.5,0,0],[23.25,50,0],[24.5,0,0],[25.25,-50,0],[26.5,0,0],[27.0,22,-48],[27.5,44,-96],[28.0,66,-144]]];
+const LEAF = [[0, -112], [0, 118], [-235, 0], [235, 0]];
 const DANCE_R = 48, DANCE_HIT = 2000, dancing = S => (S.ride?.k === 'dance' && S.t < S.ride.bang ? S.ride : null);
 function danceAt(R, i, t) {
   const P = DANCE[i], b = (t - R.t1) / R.beat, h = R.home[i]; let k = -1; while (k + 1 < P.length && P[k + 1][0] <= b + 1e-6) k++; const a = P[Math.max(0, k)], n = P[Math.min(P.length - 1, k + 1)];
@@ -718,9 +726,9 @@ const zone = (S, z) => {
   if (MOD?.pw) o.dmg *= MOD.pw; if (MOD?.sz) { if (o.shape === 'line') o.w *= MOD.sz; else if (o.shape === 'donut') o.r /= MOD.sz; else if (/circle|spread|stack|tower|buster|trap/.test(o.shape)) o.r *= MOD.sz; }
   S.aoes.push(o); return o;
 };
-const LEAD = { dance: o => o.w || 3, river: o => o.w || 4, pads: o => o.w || 4, wind: o => o.w || 4, rain: o => o.w || 3, petals: o => o.w || 4, stream: o => Math.max(3, o.w || 5), thorns: o => Math.max(3, o.w || 5), roots: o => o.w || 5, flood: o => o.w || 10, adds: () => 0, split: o => o.w || 9, steps: o => o.w || 6, sweep: o => o.w || 3, trail: o => o.w || 4, gears: o => (o.w || 6) + (o.now ? 0 : 6), bombs: o => o.w || 12, quarter: o => o.w || (o.also ? 15 : 12), swing2: o => o.w || 15 };
+const LEAD = { leaves: o => o.w || 3, dance: o => o.w || 3, river: o => o.w || 4, pads: o => o.w || 4, wind: o => o.w || 4, rain: o => o.w || 3, petals: o => o.w || 4, stream: o => Math.max(3, o.w || 5), thorns: o => Math.max(3, o.w || 5), roots: o => o.w || 5, flood: o => o.w || 10, adds: () => 0, split: o => o.w || 9, steps: o => o.w || 6, sweep: o => o.w || 3, trail: o => o.w || 4, gears: o => (o.w || 6) + (o.now ? 0 : 6), bombs: o => o.w || 12, quarter: o => o.w || (o.also ? 15 : 12), swing2: o => o.w || 15 };
 const every = (n, gap) => Array.from({ length: n }, (_, k) => k * gap);
-const REST = { dance: () => DANCE[3].map(q => q[0]), river: () => RIVER, pads: () => DUNS, wind: () => VOICE.at, rain: o => every(o.n || 4, 4), petals: () => BOSSA_AT, stream: o => every(o.n || 3, 4), thorns: o => every(o.n || 2, 4), roots: o => (o.spin ? every(5, 2) : [0, 3]), flood: o => (o.k === 'both' ? [0, 6] : [0]), adds: o => Array(o.n || 6).fill(0), split: () => [0], steps: o => Array.from({ length: o.n || 6 }, (_, k) => k * 6), sweep: o => Array.from({ length: o.n || 9 }, (_, k) => k * 3), trail: o => TRAIL[o.p].map(q => q[0]), gears: () => [0, 3, 6], bombs: () => [0, 4, 8], quarter: () => [0, 6], swing2: () => [0, 6] };
+const REST = { leaves: () => LEAVES, dance: () => DANCE[3].map(q => q[0]), river: () => RIVER, pads: () => DUNS, wind: () => VOICE.at, rain: o => every(o.n || 4, 4), petals: () => BOSSA_AT, stream: o => every(o.n || 3, 4), thorns: o => every(o.n || 2, 4), roots: o => (o.spin ? every(5, 2) : [0, 3]), flood: o => (o.k === 'both' ? [0, 6] : [0]), adds: o => Array(o.n || 6).fill(0), split: () => [0], steps: o => Array.from({ length: o.n || 6 }, (_, k) => k * 6), sweep: o => Array.from({ length: o.n || 9 }, (_, k) => k * 3), trail: o => TRAIL[o.p].map(q => q[0]), gears: () => [0, 3, 6], bombs: () => [0, 4, 8], quarter: () => [0, 6], swing2: () => [0, 6] };
 const addSpots = o => { const at = hitBeats('adds', o), n = Math.min(12, Math.max(6, at.length)); return at.map((b, k) => { const a = (k / n - 0.25) * TAU; return { at: b, x: Math.cos(a) * 340, y: Math.sin(a) * 340 }; }); };
 const addBeats = (o, meter = 4) => Math.max((o.len || 16) * meter, hitBeats('adds', o).at(-1) + 6 * meter);
 const hitBeats = (m, o) => { const l = LEAD[m](o); return (o.at || REST[m](o)).map(b => l + b); };
@@ -984,6 +992,11 @@ const MECH = {
     S.ride = { k: 'pads', t0: S.t, at: h.map(t => S.t + t), pts, r: 62, keep: 3, end: S.t + h.at(-1) + 0.5 };
     h.forEach((t, k) => { zone(S, { shape: 'ride', r: 62, pads: pts.slice(Math.max(0, k - 3), k + 1).flat(), avoid: 0, up: k < 7 ? 0 : 2, ...(k > 1 ? 0 : { free: 1 }), dmg: 150, t1: S.t + t, name: lvl(S).label.pads }); });
   },
+  leaves(S, o) {
+    const h = hitTimes(S, 'leaves', o), at = h.map(t => S.t + t); cast(S, lvl(S).label.leaves, h[0], { until: at.at(-1) });
+    S.ride = { k: 'leaves', t0: S.t, at, pts: LEAF, r: 54, end: at.at(-1) + 0.5 };
+    at.forEach((t1, k) => zone(S, { shape: 'ride', r: 54, pads: LEAF.map(([x, y]) => [x + leafTo(k), y]), avoid: 0, rang: 1, dmg: 130, wet: k === 11 ? 1 : 0, t1, name: lvl(S).label.leaves }));
+  },
   river(S, o) {
     const h = hitTimes(S, 'river', o), b = lvl(S).beat, a = (rnd(S) - 0.5) * 0.7, t0 = S.t + h[0], keys = [-4, -2.25, ...ROLL, 12].map(k => t0 + k * b); cast(S, lvl(S).label.river, h[0], { until: S.t + h.at(-1) });
     S.ride = { k: 'river', t0: S.t, a, keys, slide: 1.4 * b, ph: rnd(S) * TAU, at: h.map(t => S.t + t), pts: [], end: S.t + h.at(-1) + 0.4 };
@@ -1004,7 +1017,7 @@ const MECH = {
   },
   petals(S, o) {
     const h = hitTimes(S, 'petals', o), d = h[0], a = rnd(S) * TAU, dir = rnd(S) < 0.5 ? 1 : -1; cast(S, lvl(S).label.petals, d, { until: S.t + h.at(-1) });
-    h.forEach((t, k) => S.q.push([S.t + t - d, 'petalDrop', { d, a: a + dir * k * TAU * 0.13, r: k % 2 ? 285 : 135 }]));
+    h.forEach((t, k) => S.q.push([S.t + t - d, 'petalDrop', { d, a: a + dir * k * TAU * 0.13, r: k % 2 ? 300 : 210 }]));
   },
   petalDrop(S, { d, a, r }) { for (const s of [0, TAU / 2]) zone(S, { shape: 'circle', r: 88, x: Math.cos(a + s) * r, y: Math.sin(a + s) * r, t1: S.t + d, name: lvl(S).label.petals, flower: 1, dmg: DIFF[S.diff].avoid * 0.6 }); },
   stream(S, o) { MECH.follow(S, 'stream', o); },
@@ -1158,7 +1171,7 @@ function fire(S, p, k, target, mul = 1) {
   if (a.dash && p.go && !S.stop) { p.x += p.go[0] * a.dash; p.y += p.go[1] * a.dash; const d = Math.hypot(p.x, p.y); if (d > R - 12) { p.x *= (R - 12) / d; p.y *= (R - 12) / d; } }
   else if (a.dash && S.dogs) { const q = nearDog(S, p); if (q) { const dx = p.x - q.x, dy = p.y - q.y, d = Math.hypot(dx, dy); if (d > 80) { p.x = q.x + dx / d * 80; p.y = q.y + dy / d * 80; } } }
   else if (a.dash && S.adds.length) { const q = nearAdd(S, p), dx = p.x - q.x, dy = p.y - q.y, d = Math.hypot(dx, dy); if (d > 60) { p.x = q.x + dx / d * 60; p.y = q.y + dy / d * 60; } }
-  else if (a.dash && !S.stop) { const d = Math.hypot(p.x, p.y); if (d > 100) { p.x *= 100 / d; p.y *= 100 / d; } }
+  else if (a.dash && !S.stop && !sheltered(S, p)) { const d = Math.hypot(p.x, p.y); if (d > 100) { p.x *= 100 / d; p.y *= 100 / d; } }
   if (a.dash && !S.stop && reach(S, p) > MELEE) p.aggro -= a.aggro;
   else if (a.dmg) {
     let m = 1;
@@ -1245,7 +1258,7 @@ function step(S, inputs) {
   if (B.hp <= 0) { S.over = 'win'; S.aoes = []; S.cast = null; S.ev.push({ e: 'win' }); }
   else if (!alive(S).length && (!S.revive || S.log.at(-1)?.name === lvl(S).label.midnight)) { S.over = 'wipe'; S.ev.push({ e: 'wipe' }); }
 }
-if (typeof module !== 'undefined') module.exports = { DANCE, DANCE_R, dancing, danceAt, danceStep, RING, onRing, SYNC, bellAt, riverAt, inRiver, moving, shown, beatGain, nextFlash, BEAT_UP, own, swinging, inDust, whoTold, hearsWho, seesBars, whoEar, whoEye, moreHp, dogSpot, dogGap, dogPct, evenHit, EVEN_OK, nearDog, isFull, iced, DOG_REACH, tied, mateOf, bondSpot, bondCost, partOf, deadBand, pulseOf, CLEAN, stripes, bandMid, bandAt, tryUse, GOLD, RED, inLine, SEASON, pulseLen, beatWait, lvl, locked, isBehind, offFront, FRONT, BACK, knows, behind, TREE, aggroPct, maskEyes, reach, nearAdd, modeOf, REST, ONCE, DT, R, SPEED, MELEE, ROLES, DIFF, HINT, LEVELS, BEAT, SOLO_HP, side, newFight, step, inside, kitOf, has, alive, hitBeats, addBeats, addSpots, onBeat };
+if (typeof module !== 'undefined') module.exports = { sheltered, LEAVES, leafTo, leafAt, DANCE, DANCE_R, dancing, danceAt, danceStep, RING, onRing, SYNC, bellAt, riverAt, inRiver, moving, shown, beatGain, nextFlash, BEAT_UP, own, swinging, inDust, whoTold, hearsWho, seesBars, whoEar, whoEye, moreHp, dogSpot, dogGap, dogPct, evenHit, EVEN_OK, nearDog, isFull, iced, DOG_REACH, tied, mateOf, bondSpot, bondCost, partOf, deadBand, pulseOf, CLEAN, stripes, bandMid, bandAt, tryUse, GOLD, RED, inLine, SEASON, pulseLen, beatWait, lvl, locked, isBehind, offFront, FRONT, BACK, knows, behind, TREE, aggroPct, maskEyes, reach, nearAdd, modeOf, REST, ONCE, DT, R, SPEED, MELEE, ROLES, DIFF, HINT, LEVELS, BEAT, SOLO_HP, side, newFight, step, inside, kitOf, has, alive, hitBeats, addBeats, addSpots, onBeat };
 ;
 if (typeof module !== 'undefined') Object.assign(globalThis, require('./sim.js'));
 const GRID = [[0, 0]];
@@ -1318,7 +1331,7 @@ function think(S, i, M, humans, skill = { react: 0.55, idle: 0 }) {
   const frozen = freeze && freeze.t1 - S.t < 0.7;
   if (!hold && !frozen) { const f = Math.min(1, d / 12); out.mx = dx / d * f; out.my = dy / d * f; }
   if (p.cast || S.t < 0 || (skill.idle && Math.sin(S.t * 1.7 + i) < skill.idle * 2 - 1)) return out;
-  const cd = p.cd, still = hold || slack > 2.2, near = (S.dogs ? reach(S, p) : Math.hypot(p.x, p.y)) < MELEE - 4, g = p.gcd <= 0;
+  const cd = p.cd, still = hold || slack > 2.2, near = (S.dogs || sheltered(S, p) ? reach(S, p) : Math.hypot(p.x, p.y)) < MELEE - 4, g = p.gcd <= 0;
   const until = s => { const z = S.aoes.find(z => z.shape === s && z.dmg < 1e5); return z ? z.t1 - S.t : 99; };
   const cast = k => { if (still) { out.press = k; out.mx = out.my = 0; } };
   if (until('kb') < 1.2 && Math.hypot(p.x, p.y) > 135 && !cd[5]) { out.press = 5; return out; }
@@ -1848,6 +1861,25 @@ const L = LOOK[lv]; dialLv = lv;
     }
     g.restore(); g.globalAlpha = 1;
   }
+  const leafIn = (S, q) => Math.max(0, Math.min(1, (S.t - q.t0) * 2, (q.end - S.t) * 3));
+  function shade(S, q) {
+    const al = leafIn(S, q), k = q.at.findIndex(u => u > S.t), n = k < 0 ? q.at.length : k, since = n ? S.t - q.at[n - 1] : 9, x0 = leafAt(q, S.t), to = leafTo(k < 0 ? n - 1 : k), dir = Math.sign(to - leafTo(n - 1)); g.save(); g.beginPath(); g.arc(0, 0, R, 0, TAU); g.clip();
+    g.beginPath(); g.rect(-R, -R, R * 2, R * 2); for (const [x, y] of q.pts) { g.moveTo(x + x0 + q.r, y); g.arc(x + x0, y, q.r, 0, TAU, true); } g.globalAlpha = al * (since < 0.18 ? 0.75 : 0.58); g.fillStyle = '#1f5f9e'; g.fill();
+    g.lineCap = 'round'; g.strokeStyle = '#dff1ff'; g.lineWidth = 3; g.globalAlpha = al * 0.55; g.beginPath(); for (let j = 0; j < 60; j++) { const x = (j * 137) % 840 - 420, y = ((j * 211 + (calm ? 0 : S.t * 700)) % 900) - 450; if (q.pts.some(p => Math.hypot(x - p[0] - x0, y - p[1]) < q.r + 12)) continue; g.moveTo(x + 4, y - 17); g.lineTo(x, y); } g.stroke();
+    if (since < 0.3) { g.globalAlpha = al * (1 - since / 0.3); g.lineWidth = 3; for (let j = 0; j < 26; j++) { const b = j * 2.4 + n, r = 60 + (j * 83) % 340, x = Math.cos(b) * r, y = Math.sin(b) * r; if (q.pts.every(p => Math.hypot(x - p[0] - x0, y - p[1]) > q.r + 16)) { g.beginPath(); g.ellipse(x, y, 8 + since * 50, 4 + since * 25, 0, 0, TAU); g.stroke(); } } }
+    for (const [x, y] of q.pts) { g.globalAlpha = al; dot(g, x + x0, y, q.r, '#f4ffd9aa', '#fff', 6); if (k < 0) continue; g.setLineDash([9, 9]); g.globalAlpha = al * 0.9; dot(g, x + to, y, q.r, null, '#ffd23f', 4); g.setLineDash([]); }
+    g.restore();
+  }
+  function canopy(S, q) {
+    const al = leafIn(S, q), x0 = leafAt(q, S.t), v = calm ? 0 : (leafAt(q, S.t + 0.03) - leafAt(q, S.t - 0.03)) / 0.06 / 300, high = Math.max(0, (q.at.at(-1) - S.t) / (q.at.at(-1) - q.t0)), k = q.at.findIndex(u => u > S.t), dir = k < 0 ? 0 : Math.sign(leafTo(k) - leafTo(k - 1));
+    for (const [x, y] of q.pts) {
+      g.save(); g.translate(x + x0, y - 26 - high * 34); g.rotate(v * 0.32); g.lineJoin = g.lineCap = 'round';
+      const leaf = () => { g.beginPath(); g.moveTo(-74, 4); g.bezierCurveTo(-46, -44, 28, -52, 76, -6); g.bezierCurveTo(34, 40, -40, 42, -74, 4); g.closePath(); };
+      g.globalAlpha = al * 0.5; g.fillStyle = '#4fae4a'; leaf(); g.fill(); g.globalAlpha = al * 0.95; g.strokeStyle = '#173f1e'; g.lineWidth = 4; g.stroke(); g.lineWidth = 3; g.beginPath(); g.moveTo(-92, 14); g.quadraticCurveTo(-20, -12, 66, -5); for (const s of [-40, -10, 20]) { g.moveTo(s, -3); g.lineTo(s + 20, -27); g.moveTo(s, -3); g.lineTo(s + 18, 21); } g.globalAlpha = al * 0.55; g.stroke(); g.restore();
+      if (dir) { g.save(); g.translate(x + x0 + dir * (q.r + 26), y); g.scale(dir, 1); g.globalAlpha = al; g.beginPath(); g.moveTo(-8, -15); g.lineTo(8, 0); g.lineTo(-8, 15); for (const [w, c] of [[13, C.ink], [6, '#ffd23f']]) { g.strokeStyle = c; g.lineWidth = w; g.lineCap = g.lineJoin = 'round'; g.stroke(); } g.restore(); }
+    }
+    g.globalAlpha = 1;
+  }
   function ride(S, q) {
     const t = S.t, al = Math.min(1, (t - q.t0) * 2.5, (q.end - t) * 3), n = q.at.filter(u => u <= t).length, since = n ? t - q.at[n - 1] : 9; if (al <= 0) return;
     g.save(); g.beginPath(); g.arc(0, 0, R, 0, TAU); g.clip(); g.lineCap = g.lineJoin = 'round';
@@ -1932,7 +1964,7 @@ const L = LOOK[lv]; dialLv = lv;
   const acts = [], seen = []; let flinch = null, note = null, side = 1, hitAt = -9;
   function pose(S, i, x, y, k, big, spin) { const p = S.ps[i]; acts[i] = { t: S.t, a: Math.atan2(y - p.y, x - p.x), d: big ? 0.42 : 0.3, go: k < 0 ? 5 : i % 2 ? 5 : big ? 26 : 16, spin }; }
   function landed(S, e, me) {
-    const p = S.ps[e.i], a = kitOf(e.i)[e.k], auto = !a, mine = e.i === me, x = e.x || 0, y = e.y || 0, far = e.i % 2, ang = Math.atan2(y - 18 - p.y, x - p.x), big = !auto && (a.cd >= 8 || e.i !== 2 && e.big && e.x == null || a.combo && p.combo === 0), late = far ? -0.15 : -0.05;
+    const p = S.ps[e.i], a = kitOf(e.i)[e.k], auto = !a, mine = e.i === me, x = e.x || 0, y = e.y || 0, far = e.i % 2 || sheltered(S, p), ang = Math.atan2(y - 18 - p.y, x - p.x), big = !auto && (a.cd >= 8 || e.i !== 2 && e.big && e.x == null || a.combo && p.combo === 0), late = far ? -0.15 : -0.05;
     if (!auto || !(S.t - acts[e.i]?.t < 0.3)) pose(S, e.i, x, y, e.k, big, a?.aoe && e.i === 2);
     if (!mine) { fx.push({ t: 0, k: 'hit', d: 0.22, i: e.i, x: p.x, y: p.y - 18, tx: x, ty: y, faint: me >= 0 }); if ((e.big || e.back) && !auto) fx.push({ t: 0, k: 'n', d: 0.8, x: x + (Math.random() * 90 - 45) * (e.x == null ? 1 : 0.2), y: e.x == null ? -78 : y - 62, s: '' + e.n, c: ROLE_C[e.i], px: 18, fade: me >= 0 ? 0.5 : 0.9 }); return; }
     if (far) fx.push({ t: 0, k: 'bolt', d: 0.15, i: e.i, x: p.x, y: p.y - 42, tx: x, ty: y - 18, big }); else if (!auto && !a.aoe) fx.push({ t: 0, k: 'arc', d: big ? 0.34 : 0.24, i: e.i, x: p.x, y: p.y - 14, a: ang, r: big ? 74 : 54 });
@@ -2113,7 +2145,7 @@ const L = LOOK[lv]; dialLv = lv;
     turn = calm ? S.flip : turn + (S.flip - turn) * Math.min(1, dt * 7); if (Math.abs(S.flip - turn) < 0.004) turn = S.flip; g.rotate(turn * Math.PI);
     g.drawImage(dial, -VIEW, -VIEW, VIEW * 2, VIEW * 2);
     daylight(S); const st = stage(S); if (st) { g.globalAlpha = st; dot(g, 0, 0, R, '#122a22'); g.globalAlpha = 1; }
-    if (S.ride && S.t < S.ride.end && !S.over) S.ride.k === 'dance' ? parade(S, S.ride, me) : ride(S, S.ride);
+    if (S.ride && S.t < S.ride.end && !S.over) S.ride.k === 'dance' ? parade(S, S.ride, me) : S.ride.k === 'leaves' ? shade(S, S.ride) : ride(S, S.ride);
     const flat = z => ['aim', 'beam', 'flood', 'circle', 'donut', 'cone', 'line', 'mask', 'tower', 'dual', 'trap'].includes(z.shape);
     S.aoes.filter(flat).sort((a, b) => (b.shape === 'dual' || b.shape === 'flood') - (a.shape === 'dual' || a.shape === 'flood')).forEach(z => zoneDraw(S, z, me));
     for (const z of S.aoes) if (z.fire || (LEVELS[lv].fire && z.band && S.t >= (z.show ?? 0))) blaze(z, S.t);
@@ -2149,6 +2181,7 @@ const L = LOOK[lv]; dialLv = lv;
     const items = (st > 0.5 ? [] : S.plants || []).slice().sort((a, b) => a.y - b.y), front = q => q.g >= q.need && S.ps.some(p => !p.dead && !p.out && p.y > q.y - 100 && p.y < q.y && Math.abs(p.x - q.x) < 50); for (const q of items) { if (front(q)) g.globalAlpha = 0.6; plant(q, S); g.globalAlpha = 1; }
     S.ps.filter(p => !p.out).sort((a, b) => b.dead - a.dead || (a.i === me) - (b.i === me) || a.y - b.y).forEach(p => hero(S, p, p.i === me, pos[p.i]));
     S.ps.forEach((p, i) => { seen[i] = pos[i]; }); for (const p of S.ps) if (!p.dead && !p.out) health(S, p, pos[p.i]);
+    if (S.ride?.k === 'leaves' && S.t < S.ride.end && !S.over) canopy(S, S.ride);
     if (S.omen && S.t < S.omen.t1) omen(S);
     autoHit(S, pos); if (S.memo) memo(S); if (S.bonds) bonds(S, me, pos); if (S.dogs && !S.over) { if (inDust(S)) dust(S); else scales(S, me); topped(S, pos); hello(S); }
     const dim = secret(S, me) ? 0.3 : 1;
@@ -2182,7 +2215,7 @@ const $ = id => document.getElementById(id), html = (el, h) => { if (el._h !== h
 const scale = (el, v) => { el.style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; };
 const mmss = t => Math.floor(Math.max(0, t) / 60) + ':' + String(Math.floor(Math.max(0, t)) % 60).padStart(2, '0');
 const KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'KeyQ', 'Space'], CAP = ['1', '2', '3', '4', '5', 'Q', 'Space'];
-let lv = Math.max(0, LEVELS.findIndex(l => l.id === 'irys')); const PRE = 'raidtest2p-', VER = 16, SNAP = 3;
+let lv = Math.max(0, LEVELS.findIndex(l => l.id === 'irys')); const PRE = 'raidtest2p-', VER = 17, SNAP = 3;
 let me = 2, folk = [], boss = null, guests = [],
   isHost = false, peer = null, conn = null, live = false, mode = 'menu', revive = true, lag = 0;
 let S, M, acc = 0, last = 0, prev = null, press = null, sel = null, endAt = 0, sayT = 0, noT = 0, count = 9, game = 0;
@@ -2547,6 +2580,7 @@ function frame(t) {
   requestAnimationFrame(frame);
 }
 try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'], { type: 'text/javascript' }))); w.onmessage = () => { if (document.hidden) tick(now()); }; } catch {}
+addEventListener('scroll', () => { if (scrollX || scrollY) scrollTo(0, 0); });
 $('roles').innerHTML = ROLES.map(r => `<button role="radio" style="--c:${ROLE_C[ROLES.indexOf(r)]}"><canvas width="152" height="152"></canvas><b>${r.name}</b><span>${r.job}</span></button>`).join('');
 [...$('roles').children].forEach((b, i) => { view.portrait(b.firstChild, i); b.onclick = () => pickRole(i); }); $('rand').onclick = () => pickRole(-1);
 $('levels').innerHTML = LEVELS.map(l => `<button role="radio" class="${l.id}"><canvas width="176" height="176"></canvas><span><b>${l.name}</b>${l.sub || l.title.split(', ')[1]}</span></button>`).join('');
