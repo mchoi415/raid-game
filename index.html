@@ -371,7 +371,7 @@ const HINT = {
   'Stream': 'The water follows someone, then locks. Line it up with a sapling, then sidestep.',
   'Watering Can': 'Stand together in the circle to share it. On a sapling, it counts as two waterings.',
   'Downpour': 'Spread out, each by a different sapling. Every circle waters what is under it.',
-  'Falling Leaves': 'Hide from the rain under a big leaf and move with it: left, left, right, right.',
+  'Falling Leaves': 'Hide from the rain under a big leaf and move with it: left, left, right, right. The rain fills up the saplings.',
   'Lily Pads': 'The floor is under water. Stay on the lily pads and hop to the next one as it pops up. The water helps saplings, but never finishes a tree.',
   'Swaying River': 'The river swings from side to side with the song. Stay on dry ground and sway with it.',
   'Follow the Wind': 'Stay inside a ring of wind. It swings out when she sings high and comes in when she sings low.',
@@ -1010,7 +1010,7 @@ const MECH = {
   leaves(S, o) {
     const h = hitTimes(S, 'leaves', o), at = h.map(t => S.t + t); cast(S, lvl(S).label.leaves, h[0], { until: at.at(-1) });
     S.ride = { k: 'leaves', t0: S.t, at, pts: LEAF, r: 54, end: at.at(-1) + 0.5 };
-    at.forEach((t1, k) => zone(S, { shape: 'ride', r: 54, pads: LEAF.map(([x, y]) => [x + leafTo(k), y]), avoid: 0, rang: 1, dmg: 130, wet: k === 11 ? 1 : 0, t1, name: lvl(S).label.leaves }));
+    at.forEach((t1, k) => zone(S, { shape: 'ride', r: 54, pads: LEAF.map(([x, y]) => [x + leafTo(k), y]), avoid: 0, rang: 1, dmg: 130, wet: k % 6 === 5 ? 'all' : 0  , t1, name: lvl(S).label.leaves }));
   },
   river(S, o) {
     const h = hitTimes(S, 'river', o), b = lvl(S).beat, a = (rnd(S) - 0.5) * 0.7, t0 = S.t + h[0], keys = [-4, -2.25, ...ROLL, 12].map(k => t0 + k * b); cast(S, lvl(S).label.river, h[0], { until: S.t + h.at(-1) });
@@ -1157,7 +1157,7 @@ function resolve(S, z) {
   });
   else ps.forEach(p => { if (inside(z, p.x, p.y)) { const holds = z.front && !p.i && !S.solo; hurt(S, p, holds ? z.dmg * 0.6 : z.dmg, z.name, !holds); } });
   if (z.shape === 'flood' && z.safe != null && z.season == null) for (const t of S.plants) if (t.g >= t.need && t.s !== z.safe) { t.g = 0; t.at = S.t; S.ev.push({ e: 'fell', x: t.x, y: t.y }); }
-  if (z.shape === 'flood' && z.last) for (const t of S.plants) { t.og = t.g; t.mv = S.t; Object.assign(t, grove(t.id, ++t.n)); if (t.g >= t.need) t.g = 0; }
+  if (z.shape === 'flood' && z.last) for (const t of S.plants) { t.og = t.g; t.mv = S.t; Object.assign(t, grove(t.id, ++t.n)); t.g = 0; }
 }
 function healTarget(S, t) {
   if (t != null && S.ps[t] && !S.ps[t].dead) return S.ps[t];
@@ -1652,6 +1652,9 @@ const L = LOOK[lv]; dialLv = lv;
   function vine(x0, x1, y, ph, n) {
     g.strokeStyle = '#3d0716'; g.fillStyle = '#3d0716'; g.lineWidth = 5 * n; g.beginPath(); for (let x = x0; x <= x1; x += 9) g[x === x0 ? 'moveTo' : 'lineTo'](x, y + Math.sin(x * 0.055 + ph) * 6 * n); g.stroke();
     let up = 1; for (let x = x0 + 12; x < x1; x += 26) { up = -up; const v = y + Math.sin(x * 0.055 + ph) * 6 * n; g.beginPath(); g.moveTo(x - 6 * n, v); g.lineTo(x + 2, v + up * 15 * n); g.lineTo(x + 6 * n, v); g.fill(); }
+  }
+  function popAt(S, q) {
+    const L = lvl(S), bar = 4 * L.beat; let n = Math.ceil((q.mv - L.off) / bar * 16 + 1), k = 0; for (; ; n++) if (SYNC.includes(((n % 16) + 16) % 16) && k++ === q.s) return L.off + n / 16 * bar;
   }
   function plant(q, S) {
     const t = calm ? 0 : S.t, pop = Math.max(0, 1 - (S.t - (q.at ?? -9)) * 2.5), sway = Math.sin(t * 1.7 + q.id) * 0.05, big = q.g >= q.need, st = q.g < 1 ? 0 : q.g < q.need / 2 ? 1 : 2, [m, hi, ink] = LEAF[q.s]; g.save(); g.translate(q.x, q.y); g.rotate(-turn * Math.PI);
@@ -2203,9 +2206,9 @@ const L = LOOK[lv]; dialLv = lv;
       const u = (S.t - S.addT0) / (S.addEnd - S.addT0); g.globalAlpha = 0.2; dot(g, 0, -6, 86, '#7fb0f7'); g.globalAlpha = 1; dot(g, 0, -6, 86, null, '#fff', 7); g.strokeStyle = '#2a49b0'; g.lineWidth = 4; g.beginPath(); g.arc(0, -6, 86, -TAU / 4, -TAU / 4 + TAU * Math.max(0, 1 - u)); g.stroke();
       [...S.adds].sort((a, b) => a.y - b.y).forEach(q => kronie(q, S)); }
     const pos = S.ps.map((p, i) => (prev && !p.dead && Math.hypot(prev[i][0] - p.x, prev[i][1] - p.y) < 40 ? [prev[i][0] + (p.x - prev[i][0]) * f, prev[i][1] + (p.y - prev[i][1]) * f] : [p.x, p.y]));
-    gearFloor(S, pos); const items = (st > 0.5 ? [] : S.plants || []).slice().sort((a, b) => a.y - b.y), front = q => q.g >= q.need && S.ps.some(p => !p.dead && !p.out && p.y > q.y - 100 && p.y < q.y && Math.abs(p.x - q.x) < 50); for (const q of items) { if (front(q)) g.globalAlpha = 0.6; const u = q.mv == null ? 9 : S.t - q.mv; if (u < 1.6) {
-      const up = u > 0.5, o = up ? q : { ...q, ...grove(q.id, q.n - 1), g: q.og }, k = up ? Math.min(1, (u - 0.5) / 0.3) * (1 + 0.25 * Math.sin(Math.PI * Math.min(1, (u - 0.5) / 0.5))) : 1 - u / 0.5;
-      g.save(); g.globalAlpha = Math.min(1, (1.6 - u) * 2); dot(g, q.x, q.y, 34 + (calm ? 0 : u * 26), null, '#fff', 7); dot(g, q.x, q.y, 34 + (calm ? 0 : u * 26), null, '#2e8b3a', 4); g.globalAlpha = 1; g.translate(o.x, o.y); g.scale(Math.max(0.01, k), Math.max(0.01, k)); g.translate(-o.x, -o.y); plant(o, S); g.restore(); continue; }
+    gearFloor(S, pos); const items = (st > 0.5 ? [] : S.plants || []).slice().sort((a, b) => a.y - b.y), front = q => q.g >= q.need && S.ps.some(p => !p.dead && !p.out && p.y > q.y - 100 && p.y < q.y && Math.abs(p.x - q.x) < 50); for (const q of items) { if (front(q)) g.globalAlpha = 0.6; const u = q.mv == null ? 99 : S.t - q.mv, at = u < 4 ? popAt(S, q) - q.mv : 0; if (u < at + 0.7) {
+      const e = u - at, up = u > 0.25, o = up ? q : { ...q, ...grove(q.id, q.n - 1), g: q.og }, k = up ? (e < -0.1 ? 0 : e < 0 ? (e + 0.1) * 13 : 1 + 0.3 * Math.exp(-e * 7) * Math.cos(e * 16)) : 1 - u / 0.25, rr = 34 + (calm || e < 0 ? 0 : e * 70);
+      g.save(); g.globalAlpha = e < 0 ? 0.75 : Math.max(0, 1 - e / 0.7); dot(g, q.x, q.y, rr, null, '#fff', 7); dot(g, q.x, q.y, rr, null, LEAF[q.s][0], 4); g.globalAlpha = 1; if (k > 0.01) { g.translate(o.x, o.y); g.scale(k, k); g.translate(-o.x, -o.y); plant(o, S); } g.restore(); continue; }
     plant(q, S); g.globalAlpha = 1; }
     S.ps.filter(p => !p.out).sort((a, b) => b.dead - a.dead || (a.i === me) - (b.i === me) || a.y - b.y).forEach(p => hero(S, p, p.i === me, pos[p.i]));
     S.ps.forEach((p, i) => { seen[i] = pos[i]; }); for (const p of S.ps) if (!p.dead && !p.out) health(S, p, pos[p.i]); gearCount(S, pos, me); if (tip > 0 && lvl(S).dream && !S.over) { g.globalAlpha = tip; digit('Stand on the flowers to hit harder', 0, -350, 27, '#fff'); g.globalAlpha = 1; }
@@ -2243,7 +2246,7 @@ const $ = id => document.getElementById(id), html = (el, h) => { if (el._h !== h
 const scale = (el, v) => { el.style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; };
 const mmss = t => Math.floor(Math.max(0, t) / 60) + ':' + String(Math.floor(Math.max(0, t)) % 60).padStart(2, '0');
 const KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'KeyQ', 'Space'], CAP = ['1', '2', '3', '4', '5', 'Q', 'Space'], MOVE = ['KeyW', 'ArrowUp', 'KeyA', 'ArrowLeft', 'KeyS', 'ArrowDown', 'KeyD', 'ArrowRight'];
-let lv = Math.max(0, LEVELS.findIndex(l => l.id === 'irys')); const PRE = 'raidtest2p-', VER = 19, SNAP = 3;
+let lv = Math.max(0, LEVELS.findIndex(l => l.id === 'irys')); const PRE = 'raidtest2p-', VER = 20, SNAP = 3;
 let me = 2, folk = [], boss = null, guests = [],
   isHost = false, peer = null, conn = null, live = false, mode = 'menu', revive = true, lag = 0;
 let S, M, acc = 0, last = 0, prev = null, press = null, sel = null, endAt = 0, sayT = 0, noT = 0, count = 9, game = 0;
