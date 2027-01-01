@@ -1734,7 +1734,7 @@ Object.assign(HINT, {
   'Heavy Rock': 'Kills anyone but the tank. Tank: hold the boss and use Block. Everyone else keeps clear.', 'Buried in Crystal': 'Out of time. Finish it now.',
   'Crystal Mirrors': 'Pick up a mirror. The same person goes first each time you reach this part, so remember who. Bounce it into the cracked rock. Every extra mirror it bounces off makes it bigger. No mirror? Keep off the beam.',
   'Crystal Rally': 'When your circle shows up, be in it as the rock lands. Keep out of its path when it isn\'t yours. No misses wins a gem for the last rally.',
-  'Color Order': 'She shows four colors, then they turn gray. The rock always jumps to whoever is closest and has not had it yet. Stand in the gray circles so it reaches you in her order.',
+  'Color Order': 'She shows four colors, then they turn gray. The gold circle is for the first color. The rock always jumps to whoever is closest and has not had it yet. Stand in the gray circles so it reaches you in her order.',
   'The Last Rally': 'She shows the order first. Take turns in that order, again and again, and catch the rock in your gray circle. It gets faster and bigger, sooner for each missing gem. Then everyone jumps into the last circle and throws it at her. If it is too small, she wins.',
   'Here to Play': 'Get into the light in your color and walk with it. Anyone outside it when she lands dies. When the music stops, don\'t move a step, or it costs half your health.',
   'Open Cracks': 'The floor splits after each chorus rally and stays open. Walk around the cracks, through the middle, until she seals them.',
@@ -2014,6 +2014,9 @@ const BIJOU = (() => {
   function sings(g, S, me, n) {
     const M = S.rally; if (n < 4) { for (const c of M.pts) if (c.i === me) tag(g, c.x, c.y - 18, 'Your light', tint(c.i), 1); return; }
     const W = ['Bi', 'boo\'s', 'here', 'to', 'play!'], k = PLAY.sung.filter(t => n >= t).length; if (!k) return; const s = [...W.slice(0, k)].reduce((a, w, i) => a + (i > 1 ? ' ' : '') + w, ''), z = 1 + 0.35 * Math.exp(-(n - PLAY.sung[k - 1]) * 6); g.save(); g.translate(0, 60); g.scale(z, z); g.font = `700 ${k === 5 ? 66 : 54}px Barlow, sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = 13; g.strokeStyle = '#2a1052'; g.strokeText(s, 0, 0); g.fillStyle = k === 5 ? '#ffd23f' : '#fff'; g.fillText(s, 0, 0); g.restore(); }
+  function firstUp(g, c, t) {
+    const k = 0.5 + 0.5 * Math.sin(t * 7); g.save(); g.fillStyle = '#ffc400'; g.globalAlpha = 0.22 + 0.12 * k; g.beginPath(); g.arc(c.x, c.y, RING + 20 + 6 * k, 0, TAU); g.fill(); g.globalAlpha = 0.6; g.beginPath(); g.arc(c.x, c.y, RING, 0, TAU); g.fill(); g.globalAlpha = 1; for (const [w, f] of [[16, '#1c1440'], [10, '#ffc400']]) { g.lineWidth = w; g.strokeStyle = f; g.beginPath(); g.arc(c.x, c.y, RING, 0, TAU); g.stroke(); } g.restore(); }
+  const firstSpot = S => { const M = S.rally, q = M && !M.n && q0(S); return !q ? null : q.order ? (S.t >= when(S, q.from) ? q.spots[0] : null) : q.cycle ? M.pts[0] : null; };
   function rings(g, S, me, t) {
     const M = S.rally, b = lvl(S).beat; g.save(); g.lineCap = 'round';
     const q = q0(S), GRAY = '#8d86a8', dull = q.order || q.cycle; if (q.order && S.t >= when(S, q.from)) { for (const [k, c] of q.spots.entries()) { if (M.pts.slice(0, M.n).some(d => d.x === c.x && d.y === c.y)) continue; g.globalAlpha = 0.3; g.fillStyle = GRAY; g.beginPath(); g.arc(c.x, c.y, RING, 0, TAU); g.fill(); g.globalAlpha = 1; for (const [w, f] of [[11, '#fff'], [6, '#5b5670']]) { g.lineWidth = w; g.strokeStyle = f; g.stroke(); } }
@@ -2023,6 +2026,7 @@ const BIJOU = (() => {
       g.globalAlpha = my ? 0.45 : 0.22; g.fillStyle = col; g.beginPath(); g.arc(c.x, c.y, r, 0, TAU); g.fill(); g.globalAlpha = my ? 1 : 0.75; for (const [w, k] of [[my ? 11 : 6, '#fff'], [my ? 6 : 3.5, col]]) { g.lineWidth = w; g.strokeStyle = k; g.beginPath(); g.arc(c.x, c.y, r, 0, TAU); g.stroke(); }
       if (left < 1 && left > 0) { g.globalAlpha = 1 - left * 0.6; g.lineWidth = my ? 6 : 3.5; g.strokeStyle = left < 0.12 ? '#ffc400' : col; g.beginPath(); g.arc(c.x, c.y, r + left * 70, 0, TAU); g.stroke(); }
       if (c.i == null && !c.all) { g.globalAlpha = 1; pebble(g, c.x, c.y); } }
+    const one = firstSpot(S); if (one) firstUp(g, one, t);
     g.restore();
   }
   function bolt(g, S, me, t) {
@@ -2046,7 +2050,7 @@ const BIJOU = (() => {
     else if (!M && cue && S.t - cue.t0 < 6 * b) { order = cue.order; high = 1; } else return;
     since ??= k => (S.t - cue.t0) / b - 0.1 - k * 0.12; const w = 62, N = order.length, x0 = -w * (N - 1) / 2; g.save(); if (high) g.translate(0, -122);
     g.globalAlpha = 0.92; g.fillStyle = '#fff'; g.strokeStyle = '#1c1440'; g.lineWidth = 4; g.beginPath(); g.roundRect(x0 - 40, -196, w * (N - 1) + 80, 66, 33); g.fill(); g.stroke(); g.globalAlpha = 1;
-    order.forEach((i, k) => { const u = since(k), was = k < done && M.pts[k], x = x0 + k * w; if (u < 0) return; gem(g, x, -164, 21 * (1 + 0.5 * Math.exp(-u * 5)), !gray || was ? tint(i) : '#a9a4bb', '#1c1440', 3); if (was && !was.ok) { g.lineCap = 'round'; for (const [v, f] of [[11, '#fff'], [6, '#d3122e']]) { g.strokeStyle = f; g.lineWidth = v; g.beginPath(); g.moveTo(x - 15, -179); g.lineTo(x + 15, -149); g.moveTo(x + 15, -179); g.lineTo(x - 15, -149); g.stroke(); } } if (k < N - 1) { g.fillStyle = '#1c1440'; g.beginPath(); g.moveTo(x + w / 2 - 5, -172); g.lineTo(x + w / 2 + 6, -164); g.lineTo(x + w / 2 - 5, -156); g.fill(); } }); g.restore(); }
+    order.forEach((i, k) => { const u = since(k), was = k < done && M.pts[k], x = x0 + k * w; if (u < 0) return; if (!k && !done) { g.fillStyle = '#ffc400'; g.strokeStyle = '#1c1440'; g.lineWidth = 3; g.beginPath(); g.arc(x, -164, 29, 0, TAU); g.fill(); g.stroke(); } gem(g, x, -164, 21 * (1 + 0.5 * Math.exp(-u * 5)), !gray || was ? tint(i) : '#a9a4bb', '#1c1440', 3); if (was && !was.ok) { g.lineCap = 'round'; for (const [v, f] of [[11, '#fff'], [6, '#d3122e']]) { g.strokeStyle = f; g.lineWidth = v; g.beginPath(); g.moveTo(x - 15, -179); g.lineTo(x + 15, -149); g.moveTo(x + 15, -179); g.lineTo(x - 15, -149); g.stroke(); } } if (k < N - 1) { g.fillStyle = '#1c1440'; g.beginPath(); g.moveTo(x + w / 2 - 5, -172); g.lineTo(x + w / 2 + 6, -164); g.lineTo(x + w / 2 - 5, -156); g.fill(); } }); g.restore(); }
   const pebble = (g, x, y) => { g.fillStyle = '#b9b2d6'; g.strokeStyle = '#1c1440'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x - 18, y + 8); g.quadraticCurveTo(x - 20, y - 12, x - 4, y - 17); g.quadraticCurveTo(x + 18, y - 17, x + 18, y + 8); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#1c1440'; g.beginPath(); g.arc(x - 6, y - 3, 2.5, 0, TAU); g.arc(x + 6, y - 3, 2.5, 0, TAU); g.fill(); };
   function bursts(g, S) {
     pops = pops.filter(p => S.t >= p.t && S.t - p.t < 0.6);
@@ -2102,7 +2106,7 @@ const BIJOU = (() => {
         g.save(); g.translate(x, y - 260 * fall * fall); g.rotate(h.n + TAU / 4); for (const [n, f] of [[15, '#1c1440'], [10, c]]) { g.strokeStyle = f; g.lineWidth = n; g.beginPath(); g.moveTo(-L, 0); g.lineTo(L, 0); g.stroke(); } g.strokeStyle = '#ffffffd0'; g.lineWidth = 3; g.beginPath(); g.moveTo(-L + 3, -2); g.lineTo(L - 3, -2); g.stroke(); g.restore();
         if (fr) gem(g, x, y - 4 - 260 * fall * fall, 17, c); if (h === sel && !fr) tag(g, x, y - 52, M.o.trap ? (h.i === me ? 'You!' : 'Player Two') : h.i === me ? 'You first!' : 'First', c, 1 + Math.sin(t * 9) * 0.1); } g.globalAlpha = 1;
     }
-    if (S.rally && !S.over) { const n = playing(S); if (n != null) sings(g, S, me, n); else bolt(g, S, me, t); } bursts(g, S); if (!calm) { sung(g, S); yayOver(g, S); } g.globalAlpha = 1; tray(g, S, calm); crash(g, S, calm); if (!S.over && !S.solo) asks(g, S);
+    if (S.rally && !S.over) { const n = playing(S); if (n != null) sings(g, S, me, n); else bolt(g, S, me, t); } bursts(g, S); if (!calm) { sung(g, S); yayOver(g, S); } g.globalAlpha = 1; tray(g, S, calm); crash(g, S, calm); if (!S.over && !S.solo) { asks(g, S); const one = firstSpot(S); if (one) tag(g, one.x, one.y - 22, 'First', '#8a5a00', 1.15); }
     flash = flash.filter(q => S.t >= q.t && S.t - q.t < 0.5); for (const q of flash) { const u = 1 - (S.t - q.t) / 0.5; for (const s of q.shots) for (const [w, c] of [[s.big ? 74 : 40, 0], [s.big ? 34 : 17, '#fff']]) { g.globalAlpha = Math.min(1, u * 1.6); s.seg.forEach(([x, y, X, Y], k) => { g.lineWidth = w * u * (1 + 0.45 * Math.max(0, k - 1)); g.strokeStyle = c || tint(s.who[Math.max(0, k - 1)]); g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y); g.stroke(); }); } }
     smashes = smashes.filter(q => S.t >= q.t && S.t - q.t < 1.3); for (const q of smashes) smashed(g, q, S.t - q.t); if (ouch && S.t >= ouch.t && S.t - ouch.t < 0.9) { const u = (S.t - ouch.t) / 0.9; if (u < 0.5 && !calm) for (let k = 0; k < 12; k++) { const a = k * TAU / 12 + 0.2, d = 30 + 190 * u; g.globalAlpha = 1 - u * 2; gem(g, Math.cos(a) * d, Math.sin(a) * d - 10, 12 * (1 - u), k % 2 ? '#d85cff' : '#8a3fe0', '#1c1440', 2, a + u * 8); } g.globalAlpha = Math.min(1, 3 - u * 3); tag(g, 84, -30 - u * 14, 'Ow!', '#7a2fd0', 1.5); }
     g.restore();
@@ -3861,7 +3865,7 @@ const $ = id => document.getElementById(id), html = (el, h) => { if (el._h !== h
 const scale = (el, v) => { el.style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; };
 const mmss = t => Math.floor(Math.max(0, t) / 60) + ':' + String(Math.floor(Math.max(0, t)) % 60).padStart(2, '0');
 const KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'KeyQ', 'Space'], CAP = ['1', '2', '3', '4', '5', 'Q', 'Space'], MOVE = ['KeyW', 'ArrowUp', 'KeyA', 'ArrowLeft', 'KeyS', 'ArrowDown', 'KeyD', 'ArrowRight'];
-let lv = Math.max(0, LEVELS.findIndex(l => l.id === 'irys')); const PRE = 'raidtest2p-', VER = 28, SNAP = 3;
+let lv = Math.max(0, LEVELS.findIndex(l => l.id === 'irys')); const PRE = 'raidtest2p-', VER = 29, SNAP = 3;
 let me = 2, folk = [], boss = null, guests = [],
   isHost = false, peer = null, conn = null, live = false, mode = 'menu', revive = true, lag = 0;
 let S, M, acc = 0, last = 0, prev = null, press = null, sel = null, endAt = 0, sayT = 0, noT = 0, count = 9, game = 0;
@@ -4420,7 +4424,7 @@ function frame(t) {
   requestAnimationFrame(frame);
 }
 try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'], { type: 'text/javascript' }))); w.onmessage = () => { if (document.hidden) tick(now()); }; } catch {}
-text($('made'), `Last updated ${new Date(1798844834045).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}, version ${VER}`);
+text($('made'), `Last updated ${new Date(1798845803951).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}, version ${VER}`);
 { const el = $('nick'); let t = 0; el.value = nick; const set = () => { clearTimeout(t); const n = tidy(el.value); if (n === nick) return; nick = n; if (n) save.name = n; else delete save.name; keep(); if (isHost) { roll(); tellRoom(); lobby(); } else if (live) send({ k: 'name', name: n }); };
   el.oninput = () => { clearTimeout(t); t = setTimeout(set, 500); }; el.onchange = set; el.onkeydown = e => { if (e.key === 'Enter') el.blur(); }; for (const b of ['host', 'join']) $(b).addEventListener('click', set, true); }
 { const N = KEYS.length, A = 'Up Left Down Right'.split(' '), K0 = [...KEYS, ...MOVE], C0 = [...CAP, 'W', '↑', 'A', '←', 'S', '↓', 'D', '→'], key = [...K0], name = [...C0], box = $('keybox'); let grab = -1;
