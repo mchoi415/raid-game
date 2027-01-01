@@ -3861,7 +3861,7 @@ const $ = id => document.getElementById(id), html = (el, h) => { if (el._h !== h
 const scale = (el, v) => { el.style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; };
 const mmss = t => Math.floor(Math.max(0, t) / 60) + ':' + String(Math.floor(Math.max(0, t)) % 60).padStart(2, '0');
 const KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'KeyQ', 'Space'], CAP = ['1', '2', '3', '4', '5', 'Q', 'Space'], MOVE = ['KeyW', 'ArrowUp', 'KeyA', 'ArrowLeft', 'KeyS', 'ArrowDown', 'KeyD', 'ArrowRight'];
-let lv = Math.max(0, LEVELS.findIndex(l => l.id === 'irys')); const PRE = 'raidtest2p-', VER = 27, SNAP = 3;
+let lv = Math.max(0, LEVELS.findIndex(l => l.id === 'irys')); const PRE = 'raidtest2p-', VER = 28, SNAP = 3;
 let me = 2, folk = [], boss = null, guests = [],
   isHost = false, peer = null, conn = null, live = false, mode = 'menu', revive = true, lag = 0;
 let S, M, acc = 0, last = 0, prev = null, press = null, sel = null, endAt = 0, sayT = 0, noT = 0, count = 9, game = 0;
@@ -4152,7 +4152,7 @@ function hush() { const w = S.who, f = i => live && i !== me && folk.includes(i)
 const now = () => performance.now();
 const post = (c, m) => { if (!c?.open) return; const go = () => { try { if (c.open) c.send(m); } catch {} }; if (!lag) return go(); m = structuredClone(m); setTimeout(go, lag); };
 const PIECE = 9000; let pieceId = 0; const postBig = (c, m) => { const t = JSON.stringify(m); if (t.length < 13000) return post(c, m); const n = Math.ceil(t.length / PIECE), id = ++pieceId; for (let i = 0; i < n; i++) post(c, { k: 'part', id, i, n, t: t.slice(i * PIECE, (i + 1) * PIECE) }); };
-let pieces = null; function join2(m) { if (!Number.isInteger(m.n) || m.n > 8) return; if (pieces?.id !== m.id) pieces = { id: m.id, l: [] }; pieces.l[m.i] = String(m.t); if (pieces.l.filter(x => x != null).length < m.n) return; const t = pieces.l.join(''); pieces = null; try { got(JSON.parse(t)); } catch {} }
+let pieces = new Map(); function join2(m) { if (!Number.isInteger(m.n) || m.n > 8 || !Number.isInteger(m.i) || m.i < 0 || m.i >= m.n) return; const l = pieces.get(m.id) || []; pieces.set(m.id, l); l[m.i] = String(m.t); if (pieces.size > 12) pieces.delete(pieces.keys().next().value); if (l.filter(x => x != null).length < m.n) return; pieces.delete(m.id); try { got(JSON.parse(l.join(''))); } catch {} }
 const send = m => { if (isHost) for (const g of guests) post(g.c, m); else post(conn, m); };
 const tidy = n => String(n ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '').trim().slice(0, 16); let nick = tidy(save.name), nicks = [], party = [];
 const roster = v => [[rnd && !dealt ? -1 : me, nick, 1, v ? 0 : 1], ...guests.map(g => [g.rnd && !dealt ? -1 : g.role, g.name, 0, g === v ? 1 : 0])];
@@ -4214,7 +4214,7 @@ function dial() {
 }
 const again = () => { if (retry++ < 8) setTimeout(dial, 1500); else { quit(); stat('The connection was lost.', 1); } };
 function wire(c) {
-  if (conn && conn !== c) try { conn.close(); } catch {} conn = c; heard = now(); live = true; retry = 0; pings = [];
+  if (conn && conn !== c) try { conn.close(); } catch {} conn = c; roomSeen = 0; heard = now(); live = true; retry = 0; pings = [];
   c.on('data', m => { if (c === conn && m && typeof m === 'object') { heard = now(); if (lag) setTimeout(() => c === conn && got(m), lag); else got(m); } }); c.on('close', () => { if (c === conn) lost(); });
 }
 function lost(g) {
@@ -4240,17 +4240,18 @@ function heardFrom(c, g, m) {
   if (m.k === 'name') { g.name = tidy(m.name); roll(); tellRoom(); lobby(); return; } if (m.k === 'ask') return void act(m.a, g); if (m.k === 'role' && (mode === 'menu' || g.away) && [-1, 0, 1, 2, 3].includes(m.role) && !taken(m.role, g)) { g.rnd = m.role < 0; if (!g.rnd) g.role = m.role; roll(); if (mode === 'menu') here(); tellRoom(); lobby(); }
   if (m.k === 'in' && m.g === game && mode === 'play' && Number.isInteger(m.n)) takeIn(g, m);
 }
+let roomSeen = 0;
 function got(m) {
   if (m.k === 'ping') return send({ k: 'pong', t: m.t }); if (m.k === 'pong') { ping = clock(pings, m); return; }
   if (m.k === 'bye') { quit(); return stat('The host closed the party.', 1); }
   if (m.k === 'old') { quit(); return stat(m.v > VER ? 'Your page is older than the host\'s. Reload it, then join again.' : 'The host\'s page is older than yours. Ask the host to reload it and send you the new code.', 1); }
   if (m.k === 'full') { quit(); return stat('That party already has four players.', 1); }
   if (m.k === 'say' && !away) say(String(m.t), 3);
-  if (m.k === 'room') { me = m.you; rnd = !!m.rnd; crowd = m.crowd || []; folk = m.folk; boss = m.host; party = Array.isArray(m.party) ? m.party.slice(0, 4).map(([i, n, h, y]) => [[0, 1, 2, 3].includes(i) ? i : -1, tidy(n), !!h, !!y]) : []; nicks = []; for (const [i, n] of party) if (i >= 0) nicks[i] = n; if (!m.play) { away = 0; ended = game; }   if (!m.play && mode === 'play') toMenu(); if (mode === 'menu' && m.lv !== lv && LEVELS[m.lv]) { lv = m.lv; loadSong(); toMenu(); } if (away) stat(away === 1 ? `The computer is playing ${ROLES[me].name} for you. You can go back in, or wait for the next fight.` : 'You\'re still in the party. The host starts the next fight.'); else if (mode === 'menu') stat(`You're in. The host starts the fight.`); lobby(); if (mode === 'play') names(); }
+  if (m.k === 'room') { if (m.no <= roomSeen || (mode === 'play' && !m.play && m.g < game)) return; roomSeen = m.no;   me = m.you; rnd = !!m.rnd; crowd = m.crowd || []; folk = m.folk; boss = m.host; party = Array.isArray(m.party) ? m.party.slice(0, 4).map(([i, n, h, y]) => [[0, 1, 2, 3].includes(i) ? i : -1, tidy(n), !!h, !!y]) : []; nicks = []; for (const [i, n] of party) if (i >= 0) nicks[i] = n; if (!m.play) { away = 0; ended = game; }   if (!m.play && mode === 'play') toMenu(); if (mode === 'menu' && m.lv !== lv && LEVELS[m.lv]) { lv = m.lv; loadSong(); toMenu(); } if (away) stat(away === 1 ? `The computer is playing ${ROLES[me].name} for you. You can go back in, or wait for the next fight.` : 'You\'re still in the party. The host starts the next fight.'); else if (mode === 'menu') stat(`You're in. The host starts the fight.`); lobby(); if (mode === 'play') names(); }
   if (m.k === 'part') return join2(m);
   if (m.k === 'S') takeSnap(m);
 }
-const tellRoom = () => { for (const g of guests) post(g.c, { k: 'room', you: g.role, rnd: g.rnd, crowd: [[rnd && !dealt ? -1 : me, 1], ...guests.filter(q => q !== g).map(q => [q.rnd && !dealt ? -1 : q.role, 0])], folk, party: roster(g), host: me, play: mode === 'play', lv }); }, crew = s => { s.mates = [0, 1, 2, 3].filter(i => !folk.includes(i)); if (s.diff === 'relentless') s.pals = s.mates; s.duo = folk.length > 1 ? folk : null; if (mode === 'play') names(); };
+let roomNo = 0; const tellRoom = () => { roomNo++; for (const g of guests) post(g.c, { k: 'room', no: roomNo, g: game, you: g.role, rnd: g.rnd, crowd: [[rnd && !dealt ? -1 : me, 1], ...guests.filter(q => q !== g).map(q => [q.rnd && !dealt ? -1 : q.role, 0])], folk, party: roster(g), host: me, play: mode === 'play', lv }); }, crew = s => { s.mates = [0, 1, 2, 3].filter(i => !folk.includes(i)); if (s.diff === 'relentless') s.pals = s.mates; s.duo = folk.length > 1 ? folk : null; if (mode === 'play') names(); };
 let evs = []; const fresh = () => ({ inbox: new Map(), lastIn: null, newest: -1, margin: 1e6, lateN: 0, lateQ: [] });
 const num = v => (Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
 function takeIn(g, m) {
@@ -4300,7 +4301,7 @@ function holding(t) {
 }
 function leaveFight() { if (isHost) { toMenu(); return tellRoom(); } away = S.over ? 2 : 1; send({ k: 'ask', a: 'away' }); toMenu(); stat(away === 1 ? 'The computer is taking over your role…' : 'You\'re still in the party. The host starts the next fight.'); lobby(); }
 let hist = new Map(), others = [], want = 4, rate = 1, off = [], base = -1, snapAt = 0, lateSeen = 0, fixes = [], calm = 0, jumpAt = 0;
-const ghostIn = n => [0, 1, 2, 3].map(i => ({ ...(i === me ? hist.get(n) : others[i] && { mx: others[i][0], my: others[i][1] }), human: folk.includes(i) ? 1 : 0 }));
+const ghostIn = n => [0, 1, 2, 3].map(i => ({ ...(i === me ? hist.get(n) : others[i] && (n - base > 20 ? { mx: 0, my: 0 } : { mx: others[i][0], my: others[i][1] })), human: folk.includes(i) ? 1 : 0 }));
 function advance(n) { S.over = null; step(S, ghostIn(n)); }
 function takeSnap(m) {
   if (!m.S || m.g < game || m.g === ended || (away && m.g === game)) return; away = 0; if ([0, 1, 2, 3].includes(m.you)) { me = m.you; folk = m.folk; } if (m.hn > hseen) { hseen = m.hn; hold = m.h && { ...m.h, end: now() + m.h.left }; holdUi(); if (!hold) carryOn(); } const fresh = m.g !== game || mode !== 'play';
@@ -4314,7 +4315,7 @@ function takeSnap(m) {
   if (m.mg < 1e6 && !over) { const e = want - m.mg; if (now() < jumpAt) rate = 1; else if (e > 20 || e < -40) { lead += e; rate = 1; jumpAt = now() + (ping || 100) + 250; } else rate = 1 + Math.max(-0.06, Math.min(0.06, e * 0.008)); }
   if (lead < base) { lead = base + want + Math.ceil((ping || 100) / 1000 / DT); jumpAt = now() + (ping || 100) + 250; }
   prev = S.ps.map(p => [p.x, p.y]); while (S.step < lead && !over) { prev = S.ps.map(p => [p.x, p.y]); advance(S.step + 1); } S.over = over;
-  off = S.ps.map((p, i) => { if (!old) return [0, 0]; const x = old[i][0] - p.x, y = old[i][1] - p.y; return Math.hypot(x, y) > 140 ? [0, 0] : [x, y]; });
+  off = S.ps.map((p, i) => { if (!old) return [0, 0]; const x = old[i][0] - p.x, y = old[i][1] - p.y; return Math.hypot(x, y) > (i === me ? 140 : 260) ? [0, 0] : [x, y]; });
   if (mine && !mine[2] && !S.ps[me].dead && lead === lead0) { const d = Math.hypot(mine[0] - S.ps[me].x, mine[1] - S.ps[me].y); if (d > 3) fixes.push(d); }
   S.ev = []; if (m.ev?.length) show(m.ev, 1); if (over && !endAt) endAt = now() + endWait(S);
 }
@@ -4411,15 +4412,15 @@ function tick(t) {
   return dt;
 }
 function frame(t) {
-  const dt = tick(t), real = S.ps.map(p => [p.x, p.y]), k = Math.exp(-dt * 12);
-  S.ps.forEach((p, i) => { off[i][0] *= k; off[i][1] *= k; p.x += off[i][0]; p.y += off[i][1]; if (prev?.[i]) prev[i] = [prev[i][0] + off[i][0], prev[i][1] + off[i][1]]; });
+  const dt = tick(t), real = S.ps.map(p => [p.x, p.y]), k0 = Math.exp(-dt * 12), k1 = Math.exp(-dt * 6);
+  S.ps.forEach((p, i) => { const k = i === me ? k0 : k1; off[i][0] *= k; off[i][1] *= k; p.x += off[i][0]; p.y += off[i][1]; if (prev?.[i]) prev[i] = [prev[i][0] + off[i][0], prev[i][1] + off[i][1]]; });
   const shown = hush(); view.draw(S, mode === 'play' ? me : -1, prev, Math.max(0, Math.min(1, acc / DT)), hold ? 0 : dt); shown();
   S.ps.forEach((p, i) => { p.x = real[i][0]; p.y = real[i][1]; if (prev?.[i]) prev[i] = [prev[i][0] - off[i][0], prev[i][1] - off[i][1]]; });
   const unhush = hush(); reveal(); if (mode === 'play') { hud(); names(); netHud(); if (!hold && !S.over) { songClock(); attackSounds(); dread(); } } if ((sayT -= dt) < 0) text($('say'), ''); if ((noT -= dt) < 0 && $('no').firstChild) $('no').textContent = ''; unhush();
   requestAnimationFrame(frame);
 }
 try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'], { type: 'text/javascript' }))); w.onmessage = () => { if (document.hidden) tick(now()); }; } catch {}
-text($('made'), `Last updated ${new Date(1798843413321).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}, version ${VER}`);
+text($('made'), `Last updated ${new Date(1798844834045).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}, version ${VER}`);
 { const el = $('nick'); let t = 0; el.value = nick; const set = () => { clearTimeout(t); const n = tidy(el.value); if (n === nick) return; nick = n; if (n) save.name = n; else delete save.name; keep(); if (isHost) { roll(); tellRoom(); lobby(); } else if (live) send({ k: 'name', name: n }); };
   el.oninput = () => { clearTimeout(t); t = setTimeout(set, 500); }; el.onchange = set; el.onkeydown = e => { if (e.key === 'Enter') el.blur(); }; for (const b of ['host', 'join']) $(b).addEventListener('click', set, true); }
 { const N = KEYS.length, A = 'Up Left Down Right'.split(' '), K0 = [...KEYS, ...MOVE], C0 = [...CAP, 'W', '↑', 'A', '←', 'S', '↓', 'D', '→'], key = [...K0], name = [...C0], box = $('keybox'); let grab = -1;
