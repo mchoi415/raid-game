@@ -1719,7 +1719,7 @@ Object.assign(EVENTS, {
   grab: { online: 'mine' },
   core: { online: 'host' }, gem: { online: 'host' }, gembeam: { online: 'host' }
 });
-LEVELS.push({ id: 'bijou', outro: 3.4  , quote: 'You rock!', name: 'Koseki Bijou', title: 'Koseki Bijou, Jewel of the Vault', hp: 4, hold: [ROCK_AT + 132 * 4 * ROCK + 0.1, 0.1], mode: 'relentless', blows: 'Pebble Toss',
+LEVELS.push({ id: 'bijou', end: 218  , outro: 3.4  , quote: 'You rock!', name: 'Koseki Bijou', title: 'Koseki Bijou, Jewel of the Vault', hp: 4, hold: [ROCK_AT + 132 * 4 * ROCK + 0.1, 0.1], mode: 'relentless', blows: 'Pebble Toss',
   world: ['crystals'], sounds: { 'Rock Steps': 0 }, facing: 1, beat: ROCK, off: ROCK_AT,
   song: { name: 'ROCK IN', by: 'Koseki Bijou', url: 'https://open.spotify.com/search/ROCK%20IN%20Koseki%20Bijou',
     marks: [[13.11, 'The band comes in'], [39.05, 'Chorus 1'], [52.02, 'Player one and player two'], [64.99, 'The scat'], [81.21, 'The band comes back'], [107.16, 'Chorus 2'], [136.35, 'The quiet part'], [159.05, 'The long Biboo'], [172.03, 'Here to play'], [175.27, 'The last chorus'], [201.21, 'The last rally']] },
@@ -1870,7 +1870,8 @@ const BIJOU = (() => {
   MECH.rift = (S, o) => { for (const a of [o.a, o.a + TAU / 2]) (S.rifts ??= []).push({ id: S.id++, a: a + (rnd(S) - 0.5) * 0.16, t0: S.t, t: S.t + 3.1 * lvl(S).beat }); };
   const rallies = S => lvl(S).tl.filter(r => r[1] === 'rally' || r[1] === 'order').length, missing = S => Math.min(MORE.length, rallies(S) - (S.gems || []).filter(Boolean).length);
   const won = (S, ok) => { (S.gems ??= []).push(ok ? 1 : 0); S.gemAt = S.t; S.ev.push({ e: 'gem', ok, k: S.gems.length - 1 }, { e: 'phase', text: ok ? 'Perfect rally! You won a gem' : 'No gem this time' }); };
-  MECH.last = S => { const b = lvl(S).beat, n = S.solo ? 0 : missing(S), q = { ...FINAL[0], ts: [...FINAL[0].ts, ...MORE.slice(0, n)].sort((x, y) => x - y) }; S.mirror = null; if (!S.solo) { if (!S.cue || S.t - S.cue.t0 > 4) S.cue = { order: mixed(S), t0: S.t }; q.cycle = now(S, S.cue.order); q.gray = 8; } cast(S, lvl(S).label.last, 31 * b); if (!S.solo) S.ev.push({ e: 'phase', text: n ? `${n} gem${n > 1 ? 's' : ''} missing: the rock speeds up sooner!` : 'Every gem is yours!' }); S.rally = { R: [q], id: S.id++, t0: S.t - b, k: 0, n: 0, pts: [], pow: 0, good: 0, hit: {}, from: 0 }; };
+  MECH.curtain = S => { if (!S.over && S.boss.hp > 0) { S.over = 'wipe'; S.aoes = []; S.cast = null; S.ev.push({ e: 'wipe' }); } };
+  MECH.last = S => { const b = lvl(S).beat, n = S.solo ? 0 : missing(S), q = { ...FINAL[0], ts: [...FINAL[0].ts, ...MORE.slice(0, n)].sort((x, y) => x - y) }; S.mirror = null; if (!S.solo) { if (!S.cue || S.t - S.cue.t0 > 4) S.cue = { order: mixed(S), t0: S.t }; q.cycle = now(S, S.cue.order); q.gray = 8; } S.q.push([S.t + 36 * b, 'curtain', {}]); cast(S, lvl(S).label.last, 31 * b); if (!S.solo) S.ev.push({ e: 'phase', text: n ? `${n} gem${n > 1 ? 's' : ''} missing: the rock speeds up sooner!` : 'Every gem is yours!' }); S.rally = { R: [q], id: S.id++, t0: S.t - b, k: 0, n: 0, pts: [], pow: 0, good: 0, hit: {}, from: 0 }; };
   MECH.order = (S, o) => { if (S.solo) return MECH.rally(S, { r: SLOW }); const r = (o?.r || [ORDER]).map(q => ({ ...q })); const cue = r[0].same && (S.cue && S.t - S.cue.t0 < 3 ? S.cue : S.cue = { order: mixed(S), t0: S.t }); let at = null; for (const q of r) if (q.turn) { q.order = cue ? now(S, cue.order) : mixed(S); q.n = q.order.length; q.spots = trail(S, cue && (at || q.order.map(i => S.ps[i]))); at = q.spots.slice(0, q.n); } MECH.rally(S, { ...o, r }); S.cast.name = lvl(S).label.order; S.ev.push({ e: 'phase', text: o?.rows ? 'Her colors, and Rock Steps too!' : 'Remember her colors, then line up!' }); };
   const mixed = S => { const up = alive(S).map(p => p.i); for (let j = up.length - 1; j > 0; j--) { const k = Math.floor(rnd(S) * (j + 1)); [up[j], up[k]] = [up[k], up[j]]; } return up; };
   MECH.colors = S => { S.cue = { order: mixed(S), t0: S.t }; S.ev.push({ e: 'phase', text: 'Remember her colors!' }); };
@@ -1880,8 +1881,6 @@ const BIJOU = (() => {
       const L = [{ x: 0, y: 0 }, ...c, { x: 0, y: 0 }]; for (let k = 0; k < 4; k++) { const d = hyp(L[k + 1].x - L[k].x, L[k + 1].y - L[k].y); for (let j = k + 2; j < 5; j++) v += Math.max(0, d + 62 - hyp(L[j].x - L[k].x, L[j].y - L[k].y)); for (let j = k + 1; j < 4; j++) v += Math.max(0, 2 * RING + 8 - hyp(c[j].x - c[k].x, c[j].y - c[k].y)) * 2; }
       for (let k = 1; k < 5; k++) for (let j = 1; j < 5; j++) if (j !== k && j !== k + 1) v += Math.max(0, RING + ROCKW - off(L[j].x, L[j].y, [L[k].x, L[k].y, L[k + 1].x, L[k + 1].y])); if (near) near.forEach((p, k) => { v += Math.max(0, hyp(c[k].x - p.x, c[k].y - p.y) - 150); }); if (!best || v < best.v) best = { c, v }; if (!v) break; } return best.c; }
   const closest = (x, y, l) => l.reduce((m, p) => (!m || hyp(p.x - x, p.y - y) < hyp(m.x - x, m.y - y) ? p : m), null);
-  function line(S) {
-    const M = S.rally; let from = M.pts.length ? M.pts.at(-1) : { x: 0, y: 0 }, left = alive(S).filter(p => !M.pts.some(c => c.i === p.i)); const l = []; while (left.length) { const p = closest(from.x, from.y, left); l.push([from, p]); left = left.filter(o => o !== p); from = p; } return l; }
   function aim(S, q, n, t) {
     const M = S.rally, a = n ? M.pts[n - 1] : { x: 0, y: 0 }, p = closest(a.x, a.y, alive(S).filter(p => !M.pts.some(c => c.i === p.i))), c = p && q.spots.find(c => !M.pts.some(d => d.x === c.x && d.y === c.y) && hyp(c.x - p.x, c.y - p.y) < RING + 6), at = c || p || a; M.pts.push({ x: at.x, y: at.y, t, i: p ? p.i : null, lost: !c || p.i !== q.order[n] }); }
   function lap(S, c) {
@@ -1891,14 +1890,16 @@ const BIJOU = (() => {
   const legs = S => { const M = S.rally, P = M.pts, q = M.R[M.k]; return P.map((p, n) => ({ a: n ? P[n - 1] : { x: 0, y: 0 }, b: p, t1: p.t, t0: n ? P[n - 1].t : p.t - serve(q) * lvl(S).beat })).concat(P.length === many(q) ? [{ a: P.at(-1), b: { x: 0, y: 0, home: 1 }, t0: P.at(-1).t + (q.hold || 0) * lvl(S).beat, t1: when(S, homeAt(q)) }] : []); };
   function place(S, q, n) {
     const M = S.rally, t = when(S, beatOf(q, n)), prev = M.pts[n - 1]; if (q.order) return aim(S, q, n, t);
-    if (team(q, n)) { const c = alive(S); let best = null; for (let k = 0; k < 24; k++) { const a = k * TAU / 24 + 0.1, x = Math.cos(a) * 138, y = Math.sin(a) * 138, far = Math.max(...c.map(p => hyp(p.x - x, p.y - y))), v = Math.abs(far - 230) + Math.max(0, TEAM + 8 - room(S, x, y)) * 20 + rnd(S) * 30; if (!best || v < best.v) best = { x, y, v }; } M.pts.push({ x: best.x, y: best.y, t, all: 1, end: t + (q.hold || 0) * lvl(S).beat, a: Math.atan2(best.y, best.x), dir: rnd(S) < 0.5 ? -1 : 1 }); return; }
+    if (team(q, n)) { const c = alive(S); let best = null; for (let k = 0; k < 24; k++) { const a = k * TAU / 24 + 0.1, x = Math.cos(a) * 138, y = Math.sin(a) * 138, far = Math.max(...c.map(p => hyp(p.x - x, p.y - y))), v = Math.abs(far - 230) + Math.max(0, TEAM + 8 - room(S, x, y)) * 20 + M.pts.reduce((v, c) => v + (c.t > S.t ? Math.max(0, TEAM + RING + 10 - hyp(c.x - x, c.y - y)) * 200 : 0), 0) + rnd(S) * 30; if (!best || v < best.v) best = { x, y, v }; } M.pts.push({ x: best.x, y: best.y, t, all: 1, end: t + (q.hold || 0) * lvl(S).beat, a: Math.atan2(best.y, best.x), dir: rnd(S) < 0.5 ? -1 : 1 }); return; }
     const up = alive(S), last = p => M.pts.findLast(c => c.i === p.i)?.t ?? -1; let p = null;
     if (!S.solo || !(n === 1 || n === (q.gap > 1 ? 3 : 2))) p = up.map(p => [last(p) + (q.cycle ? q.cycle.indexOf(p.i) * 0.001 : rnd(S) * 0.01), p]).sort((a, b) => a[0] - b[0])[0]?.[1];
     if (q.ts && beatOf(q, n) > q.fix && p) { const c = M.pts.findLast(c => c.i === p.i); if (c) { M.pts.push({ x: c.x, y: c.y, t, i: p.i }); return; } }
     const was = p && M.pts.findLast(c => c.i === p.i && c.t > S.t), from = was || p, most = p ? Math.min(250, SPEED * (t - (was ? was.t : S.t)) * (S.rifts?.length ? 0.45 : 0.6)) : 999, least = Math.min(90, most * 0.5), close = p && p.i % 2 === 0; let best = null;
-    for (let k = 0; k < 300; k++) { const a = rnd(S) * TAU, r = close ? 112 + rnd(S) * 38 : 125 + rnd(S) * 160, x = Math.cos(a) * r, y = Math.sin(a) * r, d = from ? walkLen(S, from.x, from.y, x, y) : 150; let v = Math.max(0, RING + 14 - room(S, x, y)) * 12 + (S.rifts?.length ? Math.max(0, d - most) * 6 : 0) + Math.max(0, d - most) * 6 + Math.max(0, least - d) * 2 + rnd(S) * 20;
+    const apart = M.pts.filter(c => !c.all && (c.t > S.t || (c.i !== p?.i && c === M.pts.findLast(d => d.i === c.i))));
+    for (let k = 0; k < (q.ts ? 900 : 300); k++) { const a = rnd(S) * TAU, r = close ? 112 + rnd(S) * 38 : 125 + rnd(S) * 160, x = Math.cos(a) * r, y = Math.sin(a) * r, d = from ? walkLen(S, from.x, from.y, x, y) : 150; let v = Math.max(0, RING + 14 - room(S, x, y)) * 12 + (S.rifts?.length ? Math.max(0, d - most) * 6 : 0) + Math.max(0, d - most) * 6 + Math.max(0, least - d) * 2 + rnd(S) * 20;
       if (prev) { v += Math.max(0, 84 - off(0, 0, [prev.x, prev.y, x, y])) * 5 + Math.max(0, 110 - hyp(x - prev.x, y - prev.y)) * 2; for (const c of M.pts) if (c !== prev) v += Math.max(0, RING + ROCKW + 4 - off(c.x, c.y, [prev.x, prev.y, x, y])) * 4; }
       for (const c of M.pts) if (c !== prev && c !== was) v += Math.max(0, 2 * RING + 8 - hyp(c.x - x, c.y - y)) * 4; M.pts.forEach((c, m) => { const e = m ? M.pts[m - 1] : { x: 0, y: 0 }; v += Math.max(0, RING + ROCKW - off(x, y, [e.x, e.y, c.x, c.y])) * (c === prev ? 1 : 4); });
+      for (const c of apart) v += Math.max(0, 2 * RING + 14 - hyp(c.x - x, c.y - y)) * 200;
       if (!best || v < best.v) best = { x, y, v }; }
     M.pts.push({ x: best.x, y: best.y, t, i: p ? p.i : null });
   }
@@ -2014,19 +2015,21 @@ const BIJOU = (() => {
   function sings(g, S, me, n) {
     const M = S.rally; if (n < 4) { for (const c of M.pts) if (c.i === me) tag(g, c.x, c.y - 18, 'Your light', tint(c.i), 1); return; }
     const W = ['Bi', 'boo\'s', 'here', 'to', 'play!'], k = PLAY.sung.filter(t => n >= t).length; if (!k) return; const s = [...W.slice(0, k)].reduce((a, w, i) => a + (i > 1 ? ' ' : '') + w, ''), z = 1 + 0.35 * Math.exp(-(n - PLAY.sung[k - 1]) * 6); g.save(); g.translate(0, 60); g.scale(z, z); g.font = `700 ${k === 5 ? 66 : 54}px Barlow, sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = 13; g.strokeStyle = '#2a1052'; g.strokeText(s, 0, 0); g.fillStyle = k === 5 ? '#ffd23f' : '#fff'; g.fillText(s, 0, 0); g.restore(); }
+  function arrow(g, a, c) { const d = hyp(c.x - a.x, c.y - a.y); if (d < 60) return; const x = (c.x - a.x) / d, y = (c.y - a.y) / d, u = RING * 0.62, e = d - (c.all ? TEAM : RING) * 0.62, P = (f, w) => [a.x + x * f - y * w, a.y + y * f + x * w]; g.save(); g.globalAlpha = 1; g.lineJoin = 'round'; g.beginPath(); for (const q of [P(u, -5), P(e - 20, -5), P(e - 20, -15), P(e, 0), P(e - 20, 15), P(e - 20, 5), P(u, 5)]) g.lineTo(...q); g.closePath(); g.lineWidth = 7; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = '#1c1440'; g.fill(); g.restore(); }
   function firstUp(g, c, t) {
     const k = 0.5 + 0.5 * Math.sin(t * 7); g.save(); g.fillStyle = '#ffc400'; g.globalAlpha = 0.22 + 0.12 * k; g.beginPath(); g.arc(c.x, c.y, RING + 20 + 6 * k, 0, TAU); g.fill(); g.globalAlpha = 0.6; g.beginPath(); g.arc(c.x, c.y, RING, 0, TAU); g.fill(); g.globalAlpha = 1; for (const [w, f] of [[16, '#1c1440'], [10, '#ffc400']]) { g.lineWidth = w; g.strokeStyle = f; g.beginPath(); g.arc(c.x, c.y, RING, 0, TAU); g.stroke(); } g.restore(); }
   const firstSpot = S => { const M = S.rally, q = M && !M.n && q0(S); return !q ? null : q.order ? (S.t >= when(S, q.from) ? q.spots[0] : null) : q.cycle ? M.pts[0] : null; };
   function rings(g, S, me, t) {
     const M = S.rally, b = lvl(S).beat; g.save(); g.lineCap = 'round';
     const q = q0(S), GRAY = '#8d86a8', dull = q.order || q.cycle; if (q.order && S.t >= when(S, q.from)) { for (const [k, c] of q.spots.entries()) { if (M.pts.slice(0, M.n).some(d => d.x === c.x && d.y === c.y)) continue; g.globalAlpha = 0.3; g.fillStyle = GRAY; g.beginPath(); g.arc(c.x, c.y, RING, 0, TAU); g.fill(); g.globalAlpha = 1; for (const [w, f] of [[11, '#fff'], [6, '#5b5670']]) { g.lineWidth = w; g.strokeStyle = f; g.stroke(); } }
-      for (const [a, c] of line(S)) { const d = hyp(c.x - a.x, c.y - a.y) || 1, x = (c.x - a.x) / d, y = (c.y - a.y) / d, e = Math.max(0, d - 20); g.globalAlpha = 0.9; for (const [w, f] of [[13, '#fff'], [7, '#5b5670']]) { g.lineWidth = w; g.strokeStyle = f; g.setLineDash([2, 18]); g.lineDashOffset = -(t * 40 % 20); g.beginPath(); g.moveTo(a.x + x * 20, a.y + y * 20); g.lineTo(a.x + x * e, a.y + y * e); g.stroke(); } g.setLineDash([]); g.fillStyle = '#5b5670'; g.beginPath(); g.moveTo(a.x + x * e, a.y + y * e); g.lineTo(a.x + x * (e - 20) - y * 12, a.y + y * (e - 20) + x * 12); g.lineTo(a.x + x * (e - 20) + y * 12, a.y + y * (e - 20) - x * 12); g.fill(); } }
+    }
     for (const l of legs(S)) { if (l.t1 <= S.t) continue; const c = l.b.home ? '#d3122e' : l.b.all ? '#e0218a' : dull ? GRAY : tint(l.b.i), on = S.t >= l.t0; g.globalAlpha = on ? 0.4 : 0.2; g.strokeStyle = c; g.lineWidth = on ? 30 : 22; g.beginPath(); g.moveTo(l.a.x, l.a.y); g.lineTo(l.b.x, l.b.y); g.stroke(); }
     for (const c of M.pts) { if ((c.end || c.t) <= S.t) continue; const r = c.all ? TEAM : RING, col = c.all ? '#e0218a' : dull ? '#5b5670' : tint(c.i), my = c.all || dull || c.i === me || me < 0, left = (c.t - S.t) / (4 * b);
       g.globalAlpha = my ? 0.45 : 0.22; g.fillStyle = col; g.beginPath(); g.arc(c.x, c.y, r, 0, TAU); g.fill(); g.globalAlpha = my ? 1 : 0.75; for (const [w, k] of [[my ? 11 : 6, '#fff'], [my ? 6 : 3.5, col]]) { g.lineWidth = w; g.strokeStyle = k; g.beginPath(); g.arc(c.x, c.y, r, 0, TAU); g.stroke(); }
       if (left < 1 && left > 0) { g.globalAlpha = 1 - left * 0.6; g.lineWidth = my ? 6 : 3.5; g.strokeStyle = left < 0.12 ? '#ffc400' : col; g.beginPath(); g.arc(c.x, c.y, r + left * 70, 0, TAU); g.stroke(); }
       if (c.i == null && !c.all) { g.globalAlpha = 1; pebble(g, c.x, c.y); } }
     const one = firstSpot(S); if (one) firstUp(g, one, t);
+    const way = q.order ? (S.t >= when(S, q.from) ? q.spots.slice(M.n, q.n) : []) : q.cycle ? M.pts.filter(c => c.t > S.t) : []; way.forEach((c, k) => { if (k) arrow(g, way[k - 1], c); });
     g.restore();
   }
   function bolt(g, S, me, t) {
@@ -3865,7 +3868,7 @@ const $ = id => document.getElementById(id), html = (el, h) => { if (el._h !== h
 const scale = (el, v) => { el.style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; };
 const mmss = t => Math.floor(Math.max(0, t) / 60) + ':' + String(Math.floor(Math.max(0, t)) % 60).padStart(2, '0');
 const KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'KeyQ', 'Space'], CAP = ['1', '2', '3', '4', '5', 'Q', 'Space'], MOVE = ['KeyW', 'ArrowUp', 'KeyA', 'ArrowLeft', 'KeyS', 'ArrowDown', 'KeyD', 'ArrowRight'];
-let lv = Math.max(0, LEVELS.findIndex(l => l.id === 'irys')); const PRE = 'raidtest2p-', VER = 29, SNAP = 3;
+let lv = Math.max(0, LEVELS.findIndex(l => l.id === 'irys')); const PRE = 'raidtest2p-', VER = 30, SNAP = 3;
 let me = 2, folk = [], boss = null, guests = [],
   isHost = false, peer = null, conn = null, live = false, mode = 'menu', revive = true, lag = 0;
 let S, M, acc = 0, last = 0, prev = null, press = null, sel = null, endAt = 0, sayT = 0, noT = 0, count = 9, game = 0;
@@ -4424,7 +4427,7 @@ function frame(t) {
   requestAnimationFrame(frame);
 }
 try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'], { type: 'text/javascript' }))); w.onmessage = () => { if (document.hidden) tick(now()); }; } catch {}
-text($('made'), `Last updated ${new Date(1798845803951).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}, version ${VER}`);
+text($('made'), `Last updated ${new Date(1798846653061).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}, version ${VER}`);
 { const el = $('nick'); let t = 0; el.value = nick; const set = () => { clearTimeout(t); const n = tidy(el.value); if (n === nick) return; nick = n; if (n) save.name = n; else delete save.name; keep(); if (isHost) { roll(); tellRoom(); lobby(); } else if (live) send({ k: 'name', name: n }); };
   el.oninput = () => { clearTimeout(t); t = setTimeout(set, 500); }; el.onchange = set; el.onkeydown = e => { if (e.key === 'Enter') el.blur(); }; for (const b of ['host', 'join']) $(b).addEventListener('click', set, true); }
 { const N = KEYS.length, A = 'Up Left Down Right'.split(' '), K0 = [...KEYS, ...MOVE], C0 = [...CAP, 'W', '↑', 'A', '←', 'S', '↓', 'D', '→'], key = [...K0], name = [...C0], box = $('keybox'); let grab = -1;
